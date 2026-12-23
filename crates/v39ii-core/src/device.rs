@@ -1,10 +1,11 @@
 use std::fmt;
+use std::io::Read;
 use std::path::PathBuf;
 
 use nusb::{DeviceInfo, MaybeFuture};
 use tracing::debug;
 
-use crate::{DeviceSummary, Error, INTERFACE, Layout, PRODUCT_ID, VENDOR_ID};
+use crate::{DeviceSummary, Error, INTERFACE, Layout, PRODUCT_ID, ScanSettings, VENDOR_ID};
 
 /// Um V39 II visto no barramento, ainda não aberto.
 #[derive(Clone)]
@@ -129,5 +130,16 @@ impl Scanner {
     #[must_use]
     pub fn layout(&self) -> &Layout {
         &self.layout
+    }
+
+    /// Começa uma varredura e devolve os bytes da imagem, linha a linha.
+    ///
+    /// # Errors
+    ///
+    /// Sempre [`Error::ProtocolUnknown`]: nada é enviado ao aparelho.
+    // TODO(protocol-capture): envio do firmware, sinal de pronto, parâmetros da
+    // varredura e blocos de imagem. Falta a captura USB do Epson Scan 2.
+    pub fn start_scan(&self, _settings: &ScanSettings) -> Result<Box<dyn Read + Send>, Error> {
+        Err(Error::ProtocolUnknown)
     }
 }
