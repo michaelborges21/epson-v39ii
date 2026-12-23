@@ -5,7 +5,7 @@ Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. O
 - **[C]** comprovado: está na gravação.
 - **[D]** deduzido: a conta fecha com a gravação, mas a interpretação é nossa.
 
-O código foi conferido byte a byte contra a gravação e, em 2026-12-23, digitalizou a faixa de 300 dpi em cinza no scanner real. A cor, a página inteira e a calibração própria ainda não passaram por ele.
+O código foi conferido byte a byte contra a gravação e, em 2026-12-23, digitalizou a faixa de 300 dpi em cinza no scanner real. Depois, digitalizou a página inteira em cor, com a calibração própria.
 
 ## Transporte [C]
 
@@ -85,11 +85,13 @@ No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `0
 - A imagem começa no pixel 16. Quatro linhas cruas viram uma.
 - Os tons são mais escuros que os do PNG da Epson. O driver aplica `saida = 255 * (cru / 255) ** (1 / 1.25)`, ajuste feito em uma única linha, com erro médio de 3 níveis. [D]
 
-Em cor, supõe-se o mesmo formato, com três planos por linha na ordem vermelho, verde e azul. O scanner manda 400 linhas por polegada, e o driver reduz para 300 pela média.
+Em cor, o formato é o mesmo, com três planos por linha: vermelho, verde e azul [D]. Uma mancha de café saiu bege, como deve ser; falta conferir com cores vivas. O scanner manda 400 linhas por polegada, e o driver reduz para 300 pela média.
+
+As cores são lidas uma depois da outra, com o carro em movimento, e saem desencontradas. Medimos 0,22 linha de 300 dpi entre cada par, perto de 1/3 de linha crua (0,25). O driver compensa 1/3 de linha crua. Nos PNGs da Epson o desencontro é zero. [D]
 
 ## Calibração [D]
 
-Conta deduzida das leituras do scanner real e da tabela que a Epson calculou para ele em 300 dpi cinza. O driver a usa em cinza e, por suposição, também em cor.
+Conta deduzida das leituras do scanner real e da tabela que a Epson calculou para ele em 300 dpi cinza. O driver a usa em cinza e em cor.
 
 As leituras do sensor são u16. `escuro` é a média das 32 linhas da leitura escura (linha 163 do roteiro). `branco` é a média da metade mais clara das 192 linhas da passada branca (linha 213). Um valor por pixel, na ordem crua do cabo:
 
@@ -116,9 +118,9 @@ O que não fecha:
 - `ref` deu 37.425, e a Epson usou 37.977, 1,5% a mais. As leituras são de outra ligação do scanner, então pode ser variação da luz ou outra forma de resumir as linhas.
 - Numa folha branca, a nossa tabela deixaria listras um pouco maiores que a da Epson: desvio de 0,58 contra 0,43 níveis em 240. Com a média de todas as linhas seriam 0,69; a metade mais clara talvez ganhe por ignorar poeira.
 - Não sabemos para que servem as duas passadas extras nem as leituras de memória em `0x00320000`, que vieram idênticas nas quatro vezes. A conta acima não precisa delas.
-- Para cor e 600 dpi, a conta ainda não foi conferida: faltam as leituras. Em cor, supõe-se que cada linha traga os três planos em sequência.
+- Em cor, a conta foi conferida com leituras reais: o ganho de cada cor acompanha o da tabela da Epson com correlação de 0,994 a 0,996, mais do que com o das outras cores. Isso confirma os três planos em sequência. A 600 dpi faltam as leituras.
 
 ## O que falta
 
-- **Página inteira:** as contas acima foram conferidas até 216 mm do topo. Daí até 297 mm é extrapolação, limitada à altura do vidro.
+- **Página inteira:** as contas acima vêm de gravações até 216 mm do topo. A extrapolação até 297 mm funcionou no scanner real.
 - **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura.
