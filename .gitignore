@@ -1,0 +1,5 @@
+/target
+*.pcap
+*.pcapng
+# Firmware proprietário da Epson: nunca versionar.
+*.bin

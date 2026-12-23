@@ -1,0 +1,16 @@
+[package]
+name = "v39ii-cli"
+description = "Diagnóstico do Epson Perfection V39 II sem depender do SANE"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+tracing-subscriber.workspace = true
+v39ii-core.workspace = true
+
+[lints]
+workspace = true

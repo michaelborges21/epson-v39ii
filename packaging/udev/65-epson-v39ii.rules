@@ -1,0 +1,8 @@
+# Epson Perfection V39 II (GT-S660)
+#
+# O número precisa ficar entre 60 e 73:
+# - antes da 73-seat-late.rules, que aplica o "uaccess";
+# - depois da 60-libsane1.rules, que desliga a suspensão USB de quem já tem
+#   libsane_matched.
+# libsane_matched faz a 99-libsane1.rules liberar também o grupo "scanner".
+ACTION!="remove", SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="04b8", ATTR{idProduct}=="013f", ENV{libsane_matched}="yes", TAG+="uaccess"
