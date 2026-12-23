@@ -87,7 +87,7 @@ No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `0
 
 Em cor, o formato é o mesmo, com três planos por linha: vermelho, verde e azul [D]. Uma capa de livro com verde, vermelho, azul e amarelo saiu com as cores certas. O scanner manda 400 linhas por polegada, e o driver reduz para 300 pela média.
 
-As cores são lidas uma depois da outra, com o carro em movimento, e saem desencontradas. Medimos 0,22 linha de 300 dpi entre cada par, perto de 1/3 de linha crua (0,25). O driver compensa 1/3 de linha crua. Nos PNGs da Epson o desencontro é zero. [D]
+As cores são lidas uma depois da outra, com o carro em movimento, e saem desencontradas. Medimos 0,22 linha de 300 dpi entre cada par, perto de 1/3 de linha crua (0,25). O driver compensa 1/3 de linha crua. Nos PNGs da Epson o desencontro é zero. [D] No scanner real, a mesma capa de livro ficou com menos desencontro depois da correção. A medida veio de um PDF, e o JPEG dele esconde parte do efeito: falta repetir em PNG.
 
 Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa aberta, aparecem listras verticais fracas a cada 3,56 pixels (0,3 mm). Elas não dependem do nível escuro nem de pixel par ou ímpar. O mais provável é que venham da fileira de lentes do sensor, fora de foco. [D]
 
@@ -125,4 +125,4 @@ O que não fecha:
 ## O que falta
 
 - **Página inteira:** as contas acima vêm de gravações até 216 mm do topo. A extrapolação até 297 mm funcionou no scanner real.
-- **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura.
+- **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura. Sem o comando de cancelar, o driver lê o resto da página e descarta. No scanner real isso funcionou pelo simple-scan, e a varredura seguinte saiu completa.
