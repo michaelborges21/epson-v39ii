@@ -1,0 +1,133 @@
+use std::fmt;
+use std::path::PathBuf;
+
+use nusb::{DeviceInfo, MaybeFuture};
+use tracing::debug;
+
+use crate::{DeviceSummary, Error, INTERFACE, Layout, PRODUCT_ID, VENDOR_ID};
+
+/// Um V39 II visto no barramento, ainda não aberto.
+#[derive(Clone)]
+pub struct ScannerInfo {
+    info: DeviceInfo,
+}
+
+/// Escrito à mão porque o `Debug` do nusb inclui o número de série.
+impl fmt::Debug for ScannerInfo {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ScannerInfo")
+            .field("node", &self.node())
+            .field("product", &self.product())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Lista os V39 II conectados. Não exige permissão sobre o dispositivo.
+///
+/// # Errors
+///
+/// [`Error::Usb`] se o sistema não permitir enumerar o barramento.
+pub fn find_scanners() -> Result<Vec<ScannerInfo>, Error> {
+    let devices = nusb::list_devices().wait().map_err(|source| Error::Usb {
+        action: "listar os dispositivos",
+        source,
+    })?;
+    let scanners: Vec<_> = devices
+        .filter(|d| d.vendor_id() == VENDOR_ID && d.product_id() == PRODUCT_ID)
+        .map(|info| ScannerInfo { info })
+        .collect();
+    debug!(count = scanners.len(), "busca concluída");
+    Ok(scanners)
+}
+
+impl ScannerInfo {
+    /// Número do barramento.
+    #[must_use]
+    pub fn bus(&self) -> u8 {
+        self.info.busnum()
+    }
+
+    /// Endereço no barramento. Muda a cada reconexão.
+    #[must_use]
+    pub fn address(&self) -> u8 {
+        self.info.device_address()
+    }
+
+    /// Nome informado pelo aparelho.
+    #[must_use]
+    pub fn product(&self) -> Option<&str> {
+        self.info.product_string()
+    }
+
+    /// Nó em `/dev/bus/usb`, útil para conferir permissões.
+    #[must_use]
+    pub fn node(&self) -> PathBuf {
+        PathBuf::from(format!(
+            "/dev/bus/usb/{:03}/{:03}",
+            self.bus(),
+            self.address()
+        ))
+    }
+
+    /// Abre o aparelho, confere os descritores e reserva a interface 0.
+    ///
+    /// # Errors
+    ///
+    /// Veja [`Error`]. Falta de permissão, uso por outro programa e descritores
+    /// inesperados têm variantes próprias.
+    pub fn open(&self) -> Result<Scanner, Error> {
+        let fail = |action| move |source| Error::from_usb(source, action, self.node());
+
+        let device = self.info.open().wait().map_err(fail("abrir o scanner"))?;
+        let descriptor = device.device_descriptor();
+        let summary = DeviceSummary {
+            usb_version: descriptor.usb_version(),
+            device_version: descriptor.device_version(),
+            class: (
+                descriptor.class(),
+                descriptor.subclass(),
+                descriptor.protocol(),
+            ),
+            max_packet_size_0: descriptor.max_packet_size_0(),
+        };
+        let layout = Layout::from_descriptor(
+            &device
+                .active_configuration()
+                .map_err(|_| Error::UnexpectedLayout("nenhuma configuração ativa"))?,
+        );
+        layout.bulk_pair()?;
+
+        let interface = device
+            .claim_interface(INTERFACE)
+            .wait()
+            .map_err(fail("reservar a interface 0"))?;
+        debug!(node = %self.node().display(), "interface 0 reservada");
+
+        Ok(Scanner {
+            summary,
+            layout,
+            _interface: interface,
+        })
+    }
+}
+
+/// Scanner aberto, com a interface 0 reservada até ser descartado.
+pub struct Scanner {
+    summary: DeviceSummary,
+    layout: Layout,
+    _interface: nusb::Interface,
+}
+
+impl Scanner {
+    /// Dados do descritor de dispositivo.
+    #[must_use]
+    pub fn summary(&self) -> &DeviceSummary {
+        &self.summary
+    }
+
+    /// Configuração ativa, interfaces e endpoints.
+    #[must_use]
+    pub fn layout(&self) -> &Layout {
+        &self.layout
+    }
+}
