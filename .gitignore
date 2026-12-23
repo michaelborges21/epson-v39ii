@@ -3,3 +3,6 @@
 *.pcapng
 # Firmware proprietário da Epson: nunca versionar.
 *.bin
+# Saídas do v39ii-cli scan.
+/primeira-imagem.png
+/v39ii-leituras*

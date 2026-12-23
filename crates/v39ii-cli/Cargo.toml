@@ -9,6 +9,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+png = "0.18.1"
 tracing-subscriber.workspace = true
 v39ii-core.workspace = true
 

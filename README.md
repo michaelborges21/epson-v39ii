@@ -2,7 +2,7 @@
 
 Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660) no Linux.
 
-**Estado:** marco 2. O scanner aparece nos programas de digitalização, como o `scanimage` e o simple-scan (Digitalizador de Documentos). Ele ainda não digitaliza, e nenhum comando é enviado ao aparelho. Um modo simulado gera uma imagem de teste.
+**Estado:** marco 3. A linha de comando envia o firmware e digitaliza uma faixa de 15 mm em cinza, a 300 dpi. No `scanimage` e no simple-scan (Digitalizador de Documentos) o scanner aparece, mas ainda não digitaliza; um modo simulado gera uma imagem de teste.
 
 ## Instalar
 
@@ -30,6 +30,23 @@ Sem `sudo`:
 - `descriptors` abre o scanner, reserva a interface 0 e mostra os endpoints.
 - `-v` mostra o passo a passo.
 
+### Primeira imagem
+
+Feche o Epson Scan 2 e o simple-scan. Ponha uma folha sem dados pessoais encostada no topo do vidro, no lado da origem, e feche a tampa.
+
+```bash
+./target/release/v39ii-cli firmware   # só envia o firmware e espera o "pronto"
+./target/release/v39ii-cli scan       # move o carro e digitaliza a faixa
+```
+
+O `scan` cria `primeira-imagem.png` (2480 x 177 pixels) e a pasta `v39ii-leituras`, com os dados crus do sensor usados para acertar a calibração. A imagem sai mais escura que a da Epson: a curva de tons ainda não foi medida.
+
+O firmware `esfw0282.bin` é procurado em `~/v39ii-firmware` e em `/usr/share/epsonscan2`. Outro lugar: `--firmware caminho`.
+
+**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. Evite Ctrl+C durante o `scan`, porque ainda não sabemos cancelar no meio.
+
+A correção de luz embutida foi calculada para o scanner da gravação. Em outro V39 II, a imagem pode sair com listras.
+
 O número de série do scanner não aparece em nenhuma saída.
 
 ### Nos programas de digitalização
@@ -38,7 +55,7 @@ O número de série do scanner não aparece em nenhuma saída.
 scanimage -L
 ```
 
-A lista deve mostrar `Epson Perfection V39 II`. Ao mandar digitalizar, o programa avisa que a operação não é suportada: o protocolo do scanner ainda não é conhecido.
+A lista deve mostrar `Epson Perfection V39 II`. Ao mandar digitalizar, o programa avisa que a operação não é suportada: por enquanto, só o `v39ii-cli scan` digitaliza.
 
 Para ver o caminho inteiro funcionar, ligue o scanner simulado. Ele não usa o USB:
 
@@ -76,7 +93,8 @@ Não há endpoint de interrupção.
 | `sem permissão para abrir ...` | Rode `./packaging/install-udev.sh` e reconecte o cabo. Por SSH, entre no grupo `scanner`. |
 | `o scanner está em uso por outro programa` | Feche o Epson Scan 2, o simple-scan ou outro programa de digitalização. |
 | `scanimage -L` não mostra o V39 II | Rode `SANE_DEBUG_DLL=3 scanimage -L 2>&1 \| grep v39ii` e veja se a biblioteca foi carregada. |
-| `Operation not supported` ao digitalizar | É o esperado neste marco. |
+| `Operation not supported` ao digitalizar | É o esperado neste marco. Use `v39ii-cli scan`. |
+| `resposta inesperada` ou `tempo esgotado` | Tire o cabo USB, espere 10 segundos e reconecte. A mensagem diz em que comando parou. |
 
 O SANE só repassa um código de erro. Para ver a mensagem completa do driver, use `SANE_DEBUG_V39II=1` (até `4` para mais detalhes).
 
