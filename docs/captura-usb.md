@@ -1,6 +1,6 @@
 # Instalar o Epson Scan 2 e capturar o USB
 
-Preparação do marco 3. **Só siga depois que o dono do projeto aceitar instalar o plugin proprietário da Epson.** Estes passos ainda não foram testados no Ubuntu 26.04.
+Preparação do marco 3. Em 2026-12-23, o Epson Scan 2 6.7.80.0 com o plugin 1.0.0.6 instalou e digitalizou no Ubuntu 26.04.1 com o scanner real, e a primeira captura foi feita. **Mantenha-o instalado** até o nosso driver digitalizar.
 
 ## 1. Instalar
 
@@ -14,8 +14,6 @@ cd epsonscan2-bundle-*.x86_64.deb/
 apt install -s ./core/*.deb ./plugins/*.deb
 ```
 
-Na versão 6.7.94.0, o hash registrado no FreeBSD é `c576ddf6f2478f3598791cdb52f9ae6e37476e653bb7ec6c7b568bcc090d9311`. Se o da mesma versão for diferente, pare.
-
 Se a simulação não der erro:
 
 ```bash
@@ -26,16 +24,22 @@ Se faltar dependência, não force. Um relato no Arch só teve sucesso com os ar
 
 ## 2. Provar que digitaliza
 
-Conecte o scanner e troque `NOME` pelo texto que começa com `epsonscan2:`:
+Reconecte o scanner, coloque uma folha no vidro e rode:
 
 ```bash
 scanimage -L
-scanimage -d 'NOME' --resolution 300 --format=png -o ~/teste.png
+scanimage -d "$(scanimage -f '%d%n' | grep '^epsonscan2' | head -1)" --mode Color --resolution 300 --format=png -o ~/teste.png
 ```
+
+- O dispositivo da Epson começa com `epsonscan2:`. O nosso começa com `v39ii:`.
+- Sem `--mode`, a imagem sai em 1 bit, só preto e branco.
+- O nome `epsonscan2:` contém o **número de série**: apague-o antes de colar a saída em qualquer lugar. O `esci2` nesse nome é um texto fixo do programa, não o protocolo usado.
 
 `Error during device I/O` sugere firmware não carregado: reconecte o cabo e tente mais uma vez. Sem uma digitalização que funcione, não há o que capturar.
 
 ## 3. Capturar
+
+A primeira captura foi feita com o script `capturar_v39ii.py`, que não está neste repositório. Ele grava só o tráfego do scanner, mascara o número de série e zera os trechos do firmware. O resultado fica em `~/v39ii-captura.tar.xz`, e a cópia do firmware, em `~/v39ii-firmware`. Prefira esse script para a segunda rodada, se ele estiver na máquina. O modo manual abaixo ainda não foi testado.
 
 **Antes de começar:**
 

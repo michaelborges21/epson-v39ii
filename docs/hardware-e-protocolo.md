@@ -1,6 +1,6 @@
 # Hardware e protocolo do V39 II
 
-Situação em 2026-12-23. **O protocolo que passa no cabo ainda é desconhecido.** O código aberto do Epson Scan 2 identifica o modelo, mas quem conversa com o scanner é o plugin fechado `es2intif`.
+Situação em 2026-12-23. **O protocolo que passa no cabo ainda não foi decifrado.** A primeira captura USB já foi feita e está em análise. O código aberto do Epson Scan 2 identifica o modelo, mas quem conversa com o scanner é o plugin fechado `es2intif`.
 
 ## USB, confirmado no aparelho real
 
@@ -46,6 +46,8 @@ Pelo que se sabe do modelo, o scanner precisa receber o firmware a cada ligaçã
 Um [log público de um V39 II real](https://github.com/daniel-tameling/HowToEpsonV39IILinux) mostra cerca de 8 segundos na primeira identificação. Isso combina com a partida do firmware, mas é inferência.
 
 ## O que falta descobrir
+
+A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em cinza, 300 dpi com o topo em 10 cm e 600 dpi em cor. Falta uma segunda rodada, com 1200 a 4800 dpi e cancelamento. Os botões ficam para um teste à parte.
 
 | Lacuna | Captura necessária |
 |---|---|

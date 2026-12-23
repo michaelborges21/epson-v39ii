@@ -1,6 +1,6 @@
 # Plano do driver
 
-Cada marco só começa com a aprovação do dono do projeto. O estado atual está no `CLAUDE.md`.
+Avance um marco por vez, com o aval do dono do projeto. O estado atual está no `CLAUDE.md`.
 
 ## Escopo da primeira versão
 
@@ -26,7 +26,7 @@ Supõe-se que o scanner aceite 300, 600 e 1200 dpi pelo cabo. Falta confirmar na
 
 ### 3. Firmware e protocolo
 
-Começa pelas capturas (`docs/captura-usb.md`). O código vem depois.
+Começa pelas capturas (`docs/captura-usb.md`), já iniciadas. O código vem depois da análise. O `v39ii.conf`, com o caminho do firmware, também entra aqui.
 
 - `docs/protocolo.md`, a criar, descreve cada mensagem e indica o quadro da captura que a comprova.
 - O replay da captura passa nos testes, sem hardware. Os dados de teste não levam firmware nem número de série.
