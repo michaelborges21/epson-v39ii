@@ -1,11 +1,11 @@
 # Protocolo do cabo
 
-Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. O roteiro completo de 300 dpi em cinza está em `crates/v39ii-core/recipes/cinza300.txt`, com o horário de cada comando.
+Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. Os roteiros completos de 300 dpi, em cinza e em cor, estão em `crates/v39ii-core/recipes`, com o horário de cada comando.
 
 - **[C]** comprovado: está na gravação.
 - **[D]** deduzido: a conta fecha com a gravação, mas a interpretação é nossa.
 
-O código foi conferido byte a byte contra a gravação e, em 2026-12-23, digitalizou a faixa de 300 dpi em cinza no scanner real.
+O código foi conferido byte a byte contra a gravação e, em 2026-12-23, digitalizou a faixa de 300 dpi em cinza no scanner real. Depois, digitalizou a página inteira em cor, com a calibração própria.
 
 ## Transporte [C]
 
@@ -75,6 +75,7 @@ No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `0
 | Linhas por bloco | 33 | 101 | 16 | [C] |
 
 - Linhas por bloco = parte inteira de `262144 / bytes por linha`. Cada bloco termina com 8 bytes de significado desconhecido. [D]
+- Passos durante a imagem = linhas x 1200 / linhas por polegada. Conferido com 15 e 115 mm de altura. [D]
 - Passos até o topo = topo em 1/1200 de polegada + 63. Conferido em 0 e em 100 mm. [D]
 
 ## Formato da linha em 300 dpi cinza [C]
@@ -82,13 +83,19 @@ No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `0
 - Bytes pares são a metade esquerda e ímpares a direita, com 1296 pixels cada.
 - A metade direita chega girada em 216 pixels.
 - A imagem começa no pixel 16. Quatro linhas cruas viram uma.
-- Os tons são mais escuros que os do PNG da Epson, que aplica uma curva ainda não medida.
+- Os tons são mais escuros que os do PNG da Epson. O driver aplica `saida = 255 * (cru / 255) ** (1 / 1.25)`, ajuste feito em uma única linha, com erro médio de 3 níveis. [D]
+
+Em cor, o formato é o mesmo, com três planos por linha: vermelho, verde e azul [D]. Uma capa de livro com verde, vermelho, azul e amarelo saiu com as cores certas. O scanner manda 400 linhas por polegada, e o driver reduz para 300 pela média.
+
+As cores são lidas uma depois da outra, com o carro em movimento, e saem desencontradas. Medimos 0,22 linha de 300 dpi entre cada par, perto de 1/3 de linha crua (0,25). O driver compensa 1/3 de linha crua. Nos PNGs da Epson o desencontro é zero. [D] No scanner real, a mesma capa de livro ficou com menos desencontro depois da correção. A medida veio de um PDF, e o JPEG dele esconde parte do efeito: falta repetir em PNG.
+
+Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa aberta, aparecem listras verticais fracas a cada 3,56 pixels (0,3 mm). Elas não dependem do nível escuro nem de pixel par ou ímpar. O mais provável é que venham da fileira de lentes do sensor, fora de foco. [D]
 
 ## Calibração [D]
 
-Conta deduzida das leituras do scanner real e da tabela que a Epson calculou para ele em 300 dpi cinza. O driver ainda não a usa: ele envia a tabela da Epson.
+Conta deduzida das leituras do scanner real e da tabela que a Epson calculou para ele em 300 dpi cinza. O driver a usa em cinza e em cor.
 
-As leituras do sensor são u16. `escuro` é a média das 32 linhas da leitura escura (linha 163 do roteiro). `branco` vem das 192 linhas da passada branca (linha 213). Um valor por pixel, na ordem crua do cabo:
+As leituras do sensor são u16. `escuro` é a média das 32 linhas da leitura escura (linha 163 do roteiro). `branco` é a média da metade mais clara das 192 linhas da passada branca (linha 213). Um valor por pixel, na ordem crua do cabo:
 
 ```python
 preto = [escuro[0::2].min(), escuro[1::2].min()]   # um nível por metade do sensor
@@ -110,13 +117,12 @@ O que sustenta a conta:
 
 O que não fecha:
 
-- `ref` deu 36.950 com a média das linhas, e a Epson usou 37.977, 2,8% a mais. As leituras são de outra ligação do scanner, então pode ser variação da luz ou outra forma de resumir as linhas.
-- Numa folha branca, a média deixa listras um pouco maiores que a tabela da Epson (desvio de 0,69 contra 0,43 níveis em 240). A média da metade mais clara das linhas reduz para 0,58, talvez por ignorar poeira.
+- `ref` deu 37.425, e a Epson usou 37.977, 1,5% a mais. As leituras são de outra ligação do scanner, então pode ser variação da luz ou outra forma de resumir as linhas.
+- Numa folha branca, a nossa tabela deixaria listras um pouco maiores que a da Epson: desvio de 0,58 contra 0,43 níveis em 240. Com a média de todas as linhas seriam 0,69; a metade mais clara talvez ganhe por ignorar poeira.
 - Não sabemos para que servem as duas passadas extras nem as leituras de memória em `0x00320000`, que vieram idênticas nas quatro vezes. A conta acima não precisa delas.
-- Para cor e 600 dpi, a conta ainda não foi conferida: faltam as leituras.
+- Em cor, a conta foi conferida com leituras reais: o ganho de cada cor acompanha o da tabela da Epson com correlação de 0,994 a 0,996, mais do que com o das outras cores. Isso confirma os três planos em sequência. A 600 dpi faltam as leituras.
 
 ## O que falta
 
-- **Calibração no driver:** usar a conta acima e testá-la no scanner. As leituras cruas saem em `v39ii-leituras`, com nomes `LINHA-COMANDO-BLOCO.bin`, em que a linha é a do roteiro.
-- **Página inteira:** o roteiro cobre 15 mm. Outras alturas dependem das fórmulas [D].
-- **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura.
+- **Página inteira:** as contas acima vêm de gravações até 216 mm do topo. A extrapolação até 297 mm funcionou no scanner real.
+- **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura. Sem o comando de cancelar, o driver lê o resto da página e descarta. No scanner real isso funcionou pelo simple-scan, e a varredura seguinte saiu completa.

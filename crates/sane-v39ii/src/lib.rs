@@ -4,9 +4,8 @@
 //! carrega esta biblioteca (`libsane-v39ii.so.1`) e chama as funções
 //! `sane_v39ii_*` do módulo `ffi`. O trabalho de verdade fica em `v39ii-core`.
 //!
-//! O scanner já aparece nos programas, mas ainda não digitaliza: `sane_start`
-//! devolve `SANE_STATUS_UNSUPPORTED`. Com `V39II_SIMULATE=1` no ambiente surge
-//! também um scanner simulado, que entrega uma imagem de teste.
+//! O firmware da Epson é procurado em `~/v39ii-firmware` e na pasta do Epson
+//! Scan 2. Com `V39II_SIMULATE=1` no ambiente surge também um scanner simulado, que entrega uma imagem de teste.
 
 mod devices;
 mod ffi;
@@ -33,7 +32,7 @@ fn status_from(error: &Error) -> sys::SANE_Status {
         Error::NotFound => sys::SANE_STATUS_INVAL,
         Error::PermissionDenied { .. } => sys::SANE_STATUS_ACCESS_DENIED,
         Error::Busy => sys::SANE_STATUS_DEVICE_BUSY,
-        Error::ProtocolUnknown => sys::SANE_STATUS_UNSUPPORTED,
+        Error::UnsupportedResolution { .. } => sys::SANE_STATUS_UNSUPPORTED,
         _ => sys::SANE_STATUS_IO_ERROR,
     }
 }

@@ -1,16 +1,39 @@
 #![allow(clippy::unwrap_used, clippy::panic)]
 
 use std::collections::VecDeque;
+use std::io::Read;
 
 use super::*;
+use crate::image::tone_curve;
+use crate::{ColorMode, ImageSize, stream};
 
-/// Bytes que passaram no cabo na digitalização em cinza, tirados direto do pcap.
-/// É outra fonte que não o roteiro: se um dos dois estiver errado, o teste falha.
-const WIRE: &str = include_str!("../testdata/cinza300-cabo.txt");
-const TABLE: &[u8] = include_bytes!("../recipes/cinza300-correcao.dat");
+/// Uma digitalização gravada, com os bytes tirados direto do pcap. É outra fonte
+/// que não o roteiro: se um dos dois estiver errado, o teste falha.
+struct Recording {
+    mode: ColorMode,
+    top_line: usize,
+    lines: usize,
+    wire: &'static str,
+    table: &'static [u8],
+}
+
+const GRAY: Recording = Recording {
+    mode: ColorMode::Gray,
+    top_line: 0,
+    lines: 708,
+    wire: include_str!("../testdata/cinza300-cabo.txt"),
+    table: include_bytes!("../testdata/cinza300-tabela.dat"),
+};
+const COLOR: Recording = Recording {
+    mode: ColorMode::Color,
+    top_line: 1574,
+    lines: 1810,
+    wire: include_str!("../testdata/cor300-topo100-cabo.txt"),
+    table: include_bytes!("../testdata/cor300-topo100-tabela.dat"),
+};
 
 #[derive(Debug, Clone)]
-enum Event {
+enum Wire {
     Host(Vec<u8>),
     Scanner(Vec<u8>),
 }
@@ -18,7 +41,7 @@ enum Event {
 /// Scanner emulado: só aceita os bytes gravados, na ordem gravada, e só quando
 /// está pronto.
 struct Emulator {
-    script: VecDeque<Event>,
+    script: VecDeque<Wire>,
     /// Estados a devolver antes de voltar ao normal.
     pending_states: VecDeque<u8>,
     resting_state: u8,
@@ -27,7 +50,7 @@ struct Emulator {
 }
 
 impl Emulator {
-    fn new(script: Vec<Event>) -> Self {
+    fn new(script: Vec<Wire>) -> Self {
         Self {
             script: script.into(),
             pending_states: VecDeque::new(),
@@ -50,7 +73,7 @@ impl Transport for Emulator {
             "comando com o carro ocupado"
         );
         match self.script.pop_front() {
-            Some(Event::Host(expected)) => assert_eq!(preview(data), preview(&expected)),
+            Some(Wire::Host(expected)) => assert_eq!(preview(data), preview(&expected)),
             other => panic!("envio fora de hora: {} em vez de {other:?}", preview(data)),
         }
         if data == MOVE {
@@ -69,7 +92,7 @@ impl Transport for Emulator {
             return Ok(vec![state.unwrap_or(self.resting_state), 0]);
         }
         match self.script.pop_front() {
-            Some(Event::Scanner(data)) => {
+            Some(Wire::Scanner(data)) => {
                 assert!(data.len() <= max, "{} bytes, pedidos {max}", data.len());
                 Ok(data)
             }
@@ -78,11 +101,12 @@ impl Transport for Emulator {
     }
 }
 
-fn protocol(script: Vec<Event>) -> Protocol<Emulator> {
+fn protocol(script: Vec<Wire>) -> Protocol<Emulator> {
     Protocol {
         transport: Emulator::new(script),
         timing: Timing {
             transfer: Duration::ZERO,
+            finish: Duration::ZERO,
             ready: Duration::from_secs(5),
             poll: Duration::ZERO,
             after_firmware: Duration::ZERO,
@@ -98,81 +122,180 @@ fn hex(text: &str) -> Vec<u8> {
         .collect()
 }
 
-/// A gravação como eventos, com a imagem trocada por um padrão conhecido.
-fn recorded_scan() -> Vec<Event> {
-    let mut raw_line = 0;
-    WIRE.lines()
-        .filter(|line| !line.starts_with('#'))
-        .map(|line| match line.split_once(' ').unwrap() {
-            (">", "tabela") => Event::Host(TABLE.to_vec()),
-            (">", bytes) => Event::Host(hex(bytes)),
-            (_, content) => Event::Scanner(match content.strip_prefix("len ") {
-                Some(len @ ("261800" | "2600")) => {
-                    let lines = (len.parse::<usize>().unwrap() - 8) / 2592;
-                    let mut block = Vec::new();
-                    for _ in 0..lines {
-                        block.extend(scrambled_line(raw_line));
-                        raw_line += 1;
-                    }
-                    block.extend([0xEE; 8]);
-                    block
+impl Recording {
+    fn plan(&self) -> ScanPlan {
+        ScanPlan {
+            mode: self.mode,
+            top_line: self.top_line,
+            lines: self.lines,
+        }
+    }
+
+    fn lines_per_inch(&self) -> usize {
+        if self.mode == ColorMode::Gray {
+            1200
+        } else {
+            400
+        }
+    }
+
+    fn size(&self) -> ImageSize {
+        ImageSize {
+            width: 2480,
+            height: self.lines * 300 / self.lines_per_inch(),
+            bytes_per_line: 2480 * self.mode.bytes_per_pixel(),
+        }
+    }
+
+    fn assembler(&self) -> Assembler {
+        Assembler::new(self.mode, 300, self.lines_per_inch(), 0, self.size())
+    }
+
+    /// A gravação como eventos. As leituras que o usbmon perdeu são refeitas: a
+    /// escura e a branca de modo que a calibração chegue à tabela da Epson, e a
+    /// imagem com um padrão conhecido.
+    fn script(&self) -> Vec<Wire> {
+        let planes = self.mode.bytes_per_pixel();
+        // Antes das leituras do sensor já se sabe os níveis finais.
+        let levels: Vec<u16> = self
+            .wire
+            .lines()
+            .collect::<Vec<_>>()
+            .windows(3)
+            .filter(|lines| lines[0] == "> 1e42")
+            .map(|lines| hex(&lines[2][2..]))
+            .next_back()
+            .unwrap()
+            .chunks_exact(2)
+            .map(|b| u16::from_le_bytes([b[0], b[1]]))
+            .collect();
+        let dark: Vec<u16> = (0..2592)
+            .map(|x| levels[3 + x % 2] + u16::from(self.table[2 * x]) * 16)
+            .collect();
+        let white = (0..2592 * planes).map(|i| {
+            let gain = u16::from(self.table[2 * i + 1]);
+            dark[i % 2592] + levels[i / 2592] + gain * 64
+        });
+        let as_block = |line: Vec<u16>| {
+            line.into_iter()
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<_>>()
+        };
+        let white = as_block(white.collect());
+        let dark = as_block(dark.repeat(planes));
+
+        // A leitura escura vem antes do segundo `1e42` com valores; a branca é a
+        // penúltima do sensor.
+        let sensor: Vec<usize> = self
+            .wire
+            .lines()
+            .enumerate()
+            .filter(|(_, line)| *line == "> 1e47")
+            .map(|(index, _)| index)
+            .collect();
+        let (image_at, white_at) = (sensor[sensor.len() - 1], sensor[sensor.len() - 2]);
+        let dark_at = sensor[sensor.len() - 5];
+
+        let mut raw_line = 0;
+        let mut command = 0;
+        let mut script = Vec::new();
+        for (index, line) in self.wire.lines().enumerate() {
+            let Some((direction, content)) = line.split_once(' ').filter(|p| p.0 != "#") else {
+                continue;
+            };
+            if direction == ">" {
+                command = index;
+                script.push(Wire::Host(if content == "tabela" {
+                    self.table.to_vec()
+                } else {
+                    hex(content)
+                }));
+                continue;
+            }
+            let Some(len) = content.strip_prefix("len ") else {
+                script.push(Wire::Scanner(hex(content)));
+                continue;
+            };
+            let len: usize = len.parse().unwrap();
+            let mut block = Vec::with_capacity(len);
+            if command == image_at {
+                while block.len() + 8 < len {
+                    block.extend((0..planes).flat_map(|plane| self.scrambled(plane, raw_line)));
+                    raw_line += 1;
                 }
-                Some(len) => vec![0; len.parse().unwrap()],
-                None => hex(content),
-            }),
-        })
-        .collect()
-}
+                block.extend([0xEE; 8]);
+            } else if command == white_at || command == dark_at {
+                let line = if command == white_at { &white } else { &dark };
+                block = line.repeat((len - 8) / line.len());
+                block.extend([0xEE; 8]);
+            }
+            block.resize(len, 0);
+            script.push(Wire::Scanner(block));
+        }
+        assert_eq!(raw_line, self.lines);
+        script
+    }
 
-/// Brilho do pixel `x` da linha final `row`.
-fn pattern(x: usize, row: usize) -> u8 {
-    u8::try_from((x / 11 + row) % 251).unwrap()
-}
-
-/// Uma linha como o sensor manda: metades alternadas e a direita girada.
-fn scrambled_line(raw_line: usize) -> Vec<u8> {
-    (0..1296_usize)
-        .flat_map(|i| {
-            let right = 1296 + (i + 1296 - 216) % 1296;
-            [i, right].map(|sensor| match sensor.checked_sub(16) {
-                Some(x) if x < 2480 => pattern(x, raw_line / 4),
-                _ => 255,
+    /// Uma linha como o sensor manda: metades alternadas e a direita girada.
+    fn scrambled(&self, plane: usize, raw_line: usize) -> Vec<u8> {
+        let row = raw_line * 300 / self.lines_per_inch();
+        (0..1296_usize)
+            .flat_map(|i| {
+                let right = 1296 + (i + 1296 - 216) % 1296;
+                [i, right].map(|sensor| match sensor.checked_sub(16) {
+                    Some(x) if x < 2480 => self.pattern(x, plane, row),
+                    _ => 255,
+                })
             })
-        })
-        .collect()
+            .collect()
+    }
+
+    /// Brilho do pixel `x`. Em cor, as linhas cruas cruzam as da imagem, então o
+    /// padrão só muda na horizontal.
+    fn pattern(&self, x: usize, plane: usize, row: usize) -> u8 {
+        let row = if self.mode == ColorMode::Gray { row } else { 0 };
+        u8::try_from((x / 11 + row + plane * 80) % 251).unwrap()
+    }
+}
+
+/// Digitaliza e devolve a imagem, sem os eventos de diagnóstico.
+fn scan(protocol: &mut Protocol<Emulator>, recording: &Recording) -> Result<Vec<u8>, Error> {
+    let mut image = Vec::new();
+    protocol.scan(&recording.plan(), &mut recording.assembler(), |event| {
+        if let Event::Rows(rows) = event {
+            image.extend_from_slice(rows);
+        }
+    })?;
+    Ok(image)
+}
+
+fn check_image(recording: &Recording, image: &[u8]) {
+    let (size, planes) = (recording.size(), recording.mode.bytes_per_pixel());
+    let tones = tone_curve();
+    assert_eq!(image.len(), size.bytes_per_line * size.height);
+    for (index, &value) in image.iter().enumerate() {
+        let (row, column) = (index / size.bytes_per_line, index % size.bytes_per_line);
+        let raw = recording.pattern(column / planes, column % planes, row);
+        assert_eq!(value, tones[usize::from(raw)], "linha {row}, byte {column}");
+    }
 }
 
 #[test]
-fn replays_the_recorded_scan_byte_by_byte() {
-    let mut protocol = protocol(recorded_scan());
-    let mut readings = Vec::new();
-    let image = protocol
-        .scan_gray_300(|r| {
-            if r.recorded.is_none() {
-                readings.push((r.opcode, r.data.len()));
-            }
-        })
-        .unwrap();
-
-    assert!(protocol.transport.script.is_empty(), "sobrou gravação");
-    assert_eq!((image.width, image.height), (2480, 177));
-    for row in 0..177 {
-        for x in 0..2480 {
-            assert_eq!(image.pixels[row * 2480 + x], pattern(x, row), "{x},{row}");
-        }
+fn replays_the_recorded_scans_byte_by_byte() {
+    for recording in [GRAY, COLOR] {
+        let mut protocol = protocol(recording.script());
+        let image = scan(&mut protocol, &recording).unwrap();
+        assert!(protocol.transport.script.is_empty(), "sobrou gravação");
+        check_image(&recording, &image);
     }
-    // Sensor: 14 + 3 leituras de ajuste, 1 escura, 3 passadas de 4 blocos e 8
-    // blocos de imagem. Memória: 4.
-    let memory = readings.iter().filter(|r| r.0 == [0x1E, 0x83]).count();
-    assert_eq!((readings.len() - memory, memory), (38, 4));
 }
 
 /// Troca as respostas iguais a `recorded` por `new`.
-fn change_replies(script: &mut [Event], recorded: &str, new: &str) {
+fn change_replies(script: &mut [Wire], recorded: &str, new: &str) {
     let mut found = false;
     for event in script {
-        if matches!(event, Event::Scanner(data) if *data == hex(recorded)) {
-            *event = Event::Scanner(hex(new));
+        if matches!(event, Wire::Scanner(data) if *data == hex(recorded)) {
+            *event = Wire::Scanner(hex(new));
             found = true;
         }
     }
@@ -181,15 +304,17 @@ fn change_replies(script: &mut [Event], recorded: &str, new: &str) {
 
 #[test]
 fn accepts_measures_that_differ_from_the_recording() {
-    let mut script = recorded_scan();
+    let mut script = GRAY.script();
     // Valores vistos no primeiro teste no scanner real, em 2026-12-23.
     change_replies(&mut script, "0100f4ffe8ff", "0100f8ffe7ff");
     change_replies(&mut script, "1c030000", "77777777");
     change_replies(&mut script, "e6000000", "e7000000");
     let mut different = Vec::new();
     protocol(script)
-        .scan_gray_300(|r| {
-            if r.recorded.is_some_and(|recorded| recorded != r.data) {
+        .scan(&GRAY.plan(), &mut GRAY.assembler(), |event| {
+            if let Event::Reading(r) = event
+                && r.recorded.is_some_and(|recorded| recorded != r.data)
+            {
                 different.push(r.line);
             }
         })
@@ -202,28 +327,28 @@ fn refuses_another_model_and_a_different_state_before_moving() {
     for (recorded, new) in [
         (
             "4550534f4e20202050657266656374696f6e205633394949312e3030",
-            "4550534f4e20202050657266656374696f6e205633392020312e3030",
+            "4550534f4e20202050657266656374696f6e2056333920312e303020",
         ),
         ("58000000", "28000000"),
     ] {
-        let mut script = recorded_scan();
+        let mut script = GRAY.script();
         change_replies(&mut script, recorded, new);
-        let error = protocol(script).scan_gray_300(|_| {}).unwrap_err();
+        let error = scan(&mut protocol(script), &GRAY).unwrap_err();
         assert!(matches!(error, Error::UnexpectedReply { .. }), "{error}");
     }
 }
 
 #[test]
 fn stops_sending_after_an_unexpected_reply() {
-    let recorded = recorded_scan();
+    let recorded = GRAY.script();
     let replies: Vec<_> = (0..recorded.len())
-        .filter(|&i| matches!(&recorded[i], Event::Scanner(data) if data == &[ACK]))
+        .filter(|&i| matches!(&recorded[i], Wire::Scanner(data) if data == &[ACK]))
         .collect();
     for &index in replies.iter().step_by(23) {
         let mut script = recorded.clone();
-        script[index] = Event::Scanner(vec![0x15]);
+        script[index] = Wire::Scanner(vec![0x15]);
         let mut protocol = protocol(script);
-        let error = protocol.scan_gray_300(|_| {}).unwrap_err();
+        let error = scan(&mut protocol, &GRAY).unwrap_err();
         assert!(matches!(error, Error::UnexpectedReply { .. }), "{error}");
         // Nada foi trocado depois da resposta estranha.
         assert_eq!(protocol.transport.script.len(), recorded.len() - index - 1);
@@ -231,18 +356,96 @@ fn stops_sending_after_an_unexpected_reply() {
 }
 
 #[test]
-fn a_short_block_is_an_error() {
-    let mut script = recorded_scan();
+fn a_dark_sensor_stops_before_the_motor() {
+    let mut script = GRAY.script();
     for event in &mut script {
-        if let Event::Scanner(data) = event
+        if let Wire::Scanner(data) = event
+            && data.len() > 200_000
+        {
+            data.fill(0);
+        }
+    }
+    let error = scan(&mut protocol(script), &GRAY).unwrap_err();
+    assert!(matches!(error, Error::Calibration(_)), "{error}");
+}
+
+#[test]
+fn a_short_block_is_an_error() {
+    let mut script = GRAY.script();
+    for event in &mut script {
+        if let Wire::Scanner(data) = event
             && data.len() == 261_800
         {
             data.truncate(512);
             break;
         }
     }
-    let error = protocol(script).scan_gray_300(|_| {}).unwrap_err();
+    let error = scan(&mut protocol(script), &GRAY).unwrap_err();
     assert!(error.to_string().contains("261800 bytes"), "{error}");
+}
+
+/// Emulador que avisa quando a gravação foi consumida até o fim.
+struct Tracked(Emulator, std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl Transport for Tracked {
+    fn write(&mut self, data: &[u8], timeout: Duration) -> Result<(), Error> {
+        self.0.write(data, timeout)
+    }
+
+    fn read(&mut self, max: usize, timeout: Duration) -> Result<Vec<u8>, Error> {
+        let result = self.0.read(max, timeout);
+        let finished = self.0.script.is_empty();
+        self.1.store(finished, std::sync::atomic::Ordering::SeqCst);
+        result
+    }
+}
+
+#[test]
+fn the_stream_delivers_the_image_and_a_cancel_still_parks_the_scanner() {
+    for cancel in [false, true] {
+        let parked = std::sync::Arc::default();
+        let Protocol { transport, timing } = protocol(COLOR.script());
+        let size = COLOR.size();
+        let (stream, worker) = stream::start(
+            Protocol {
+                transport: Tracked(transport, std::sync::Arc::clone(&parked)),
+                timing,
+            },
+            fake_firmware(),
+            COLOR.plan(),
+            COLOR.assembler(),
+            size.bytes_per_line * size.height,
+        );
+        let mut stream = stream.wait_image().unwrap();
+        let mut image = Vec::new();
+        if cancel {
+            stream.read_exact(&mut [0; 1000]).unwrap();
+        } else {
+            stream.read_to_end(&mut image).unwrap();
+            check_image(&COLOR, &image);
+        }
+        drop(stream);
+        worker.join().unwrap();
+        assert!(parked.load(std::sync::atomic::Ordering::SeqCst));
+    }
+}
+
+#[test]
+fn a_failure_in_the_middle_reaches_the_reader() {
+    let mut script = GRAY.script();
+    script.truncate(script.len() - 5);
+    script.push(Wire::Scanner(vec![0; 3]));
+    let Protocol { transport, timing } = protocol(script);
+    let (stream, worker) = stream::start(
+        Protocol { transport, timing },
+        fake_firmware(),
+        GRAY.plan(),
+        GRAY.assembler(),
+        GRAY.size().bytes_per_line * GRAY.size().height,
+    );
+    let result = stream.wait_image().unwrap().read_to_end(&mut Vec::new());
+    assert!(result.is_err());
+    worker.join().unwrap();
 }
 
 fn fake_firmware() -> Firmware {
@@ -253,19 +456,19 @@ fn fake_firmware() -> Firmware {
 }
 
 /// Troca gravada na primeira digitalização, com o firmware trocado por um falso.
-fn upload_script(firmware: &Firmware) -> Vec<Event> {
-    let ok = || Event::Scanner(vec![ACK]);
+fn upload_script(firmware: &Firmware) -> Vec<Wire> {
+    let ok = || Wire::Scanner(vec![ACK]);
     let sum = firmware.body.iter().map(|b| u32::from(*b)).sum::<u32>() % 256;
     vec![
-        Event::Host(vec![0x1B, 0x06]),
+        Wire::Host(vec![0x1B, 0x06]),
         ok(),
-        Event::Host(firmware.header.clone()),
-        Event::Host(firmware.body.clone()),
-        Event::Host(vec![u8::try_from(sum).unwrap()]),
+        Wire::Host(firmware.header.clone()),
+        Wire::Host(firmware.body.clone()),
+        Wire::Host(vec![u8::try_from(sum).unwrap()]),
         ok(),
-        Event::Host(vec![0x1B, 0x16]),
+        Wire::Host(vec![0x1B, 0x16]),
         ok(),
-        Event::Host(vec![0x80]),
+        Wire::Host(vec![0x80]),
         ok(),
     ]
 }

@@ -1,15 +1,18 @@
 use std::fmt;
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::{Mutex, PoisonError};
+use std::thread::JoinHandle;
 
 use nusb::{DeviceInfo, MaybeFuture};
 use tracing::debug;
 
-use crate::protocol::{Protocol, Reading, Timing};
+use crate::plan::ScanPlan;
+use crate::protocol::{Event, Protocol, Timing};
+use crate::stream;
 use crate::transport::UsbTransport;
 use crate::{
-    DeviceSummary, Error, Firmware, GrayImage, INTERFACE, Layout, PRODUCT_ID, ScanSettings,
-    VENDOR_ID,
+    DeviceSummary, Error, Firmware, INTERFACE, Layout, PRODUCT_ID, ScanSettings, VENDOR_ID,
 };
 
 /// Um V39 II visto no barramento, ainda não aberto.
@@ -114,6 +117,7 @@ impl ScannerInfo {
             layout,
             interface,
             serial: self.info.serial_number().map(str::to_owned),
+            worker: Mutex::new(None),
         })
     }
 }
@@ -125,6 +129,8 @@ pub struct Scanner {
     interface: nusb::Interface,
     /// Usado só para apagar o número das leituras. Nunca mostre.
     serial: Option<String>,
+    /// Varredura de [`Scanner::start_scan`] que ainda conversa com o scanner.
+    worker: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl Scanner {
@@ -151,22 +157,62 @@ impl Scanner {
         self.protocol()?.start(firmware)
     }
 
-    /// Digitaliza os 15 mm do topo do vidro em cinza, a 300 dpi.
-    ///
-    /// Repete a gravação do Epson Scan 2, com a correção calculada para o
-    /// scanner em que ela foi feita. `on_reading` recebe as leituras cruas.
+    /// Digitaliza e espera o carro voltar. `on_event` recebe a imagem aos poucos.
     ///
     /// # Errors
     ///
     /// Veja [`Error`]. Em qualquer falha, nada mais é enviado.
-    pub fn scan_gray_strip(
+    pub fn scan(
         &self,
         firmware: &Firmware,
-        on_reading: impl FnMut(&Reading<'_>),
-    ) -> Result<GrayImage, Error> {
+        settings: &ScanSettings,
+        on_event: impl FnMut(Event<'_>),
+    ) -> Result<(), Error> {
+        let (plan, mut assembler) = ScanPlan::new(settings)?;
+        self.wait_worker();
         let mut protocol = self.protocol()?;
         protocol.start(firmware)?;
-        protocol.scan_gray_300(on_reading)
+        protocol.scan(&plan, &mut assembler, on_event)
+    }
+
+    /// Começa uma varredura em segundo plano e devolve os bytes da imagem.
+    ///
+    /// Retorna quando a calibração termina. Descartar a leitura no meio não
+    /// interrompe o scanner, porque o cancelamento nunca foi gravado: o resto da
+    /// imagem é lido e jogado fora, e o carro volta à origem. A próxima varredura
+    /// e o descarte do [`Scanner`] esperam por isso.
+    ///
+    /// # Errors
+    ///
+    /// Veja [`Error`].
+    // TODO(protocol-capture): cancelar no meio, para não esperar o resto.
+    pub fn start_scan(&self, settings: &ScanSettings) -> Result<Box<dyn Read + Send>, Error> {
+        let (plan, assembler) = ScanPlan::new(settings)?;
+        let firmware = Firmware::load(&Firmware::find()?)?;
+        self.wait_worker();
+        let size = settings.image_size();
+        let (stream, worker) = stream::start(
+            self.protocol()?,
+            firmware,
+            plan,
+            assembler,
+            size.bytes_per_line * size.height,
+        );
+        *self.worker.lock().unwrap_or_else(PoisonError::into_inner) = Some(worker);
+        Ok(Box::new(stream.wait_image()?))
+    }
+
+    fn wait_worker(&self) {
+        let worker = self
+            .worker
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .take();
+        if let Some(worker) = worker {
+            debug!("esperando a varredura anterior terminar");
+            // Um `panic` da outra thread já apareceu como erro na leitura.
+            let _ = worker.join();
+        }
     }
 
     fn protocol(&self) -> Result<Protocol<UsbTransport>, Error> {
@@ -175,15 +221,11 @@ impl Scanner {
             timing: Timing::default(),
         })
     }
+}
 
-    /// Começa uma varredura para o SANE.
-    ///
-    /// # Errors
-    ///
-    /// Sempre [`Error::ProtocolUnknown`]: nada é enviado ao aparelho.
-    // TODO(protocol-capture): área, cor e resolução livres dependem da nossa
-    // própria calibração. As leituras de `scan_gray_strip` servem para isso.
-    pub fn start_scan(&self, _settings: &ScanSettings) -> Result<Box<dyn Read + Send>, Error> {
-        Err(Error::ProtocolUnknown)
+impl Drop for Scanner {
+    /// Sair com o carro no meio do vidro deixaria o scanner travado.
+    fn drop(&mut self) {
+        self.wait_worker();
     }
 }

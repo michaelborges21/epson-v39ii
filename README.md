@@ -2,7 +2,7 @@
 
 Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660) no Linux.
 
-**Estado:** marco 3. A linha de comando envia o firmware e digitaliza uma faixa de 15 mm em cinza, a 300 dpi. No `scanimage` e no simple-scan (Digitalizador de Documentos) o scanner aparece, mas ainda não digitaliza; um modo simulado gera uma imagem de teste.
+**Estado:** marco 4, em teste. O driver digitaliza em cor e em cinza, a 75, 150 e 300 dpi, pela linha de comando, pelo `scanimage` e pelo simple-scan (Digitalizador de Documentos). No scanner real, a página inteira em cor a 300 dpi já saiu pela linha de comando e pelo simple-scan.
 
 ## Instalar
 
@@ -30,24 +30,21 @@ Sem `sudo`:
 - `descriptors` abre o scanner, reserva a interface 0 e mostra os endpoints.
 - `-v` mostra o passo a passo.
 
-### Primeira imagem
+### Digitalizar pela linha de comando
 
-Feche o Epson Scan 2 e o simple-scan. Ponha uma folha sem dados pessoais encostada no topo do vidro, no lado da origem, e feche a tampa.
+Feche o Epson Scan 2 e o simple-scan, ponha a folha no vidro e rode:
 
 ```bash
-./target/release/v39ii-cli firmware   # só envia o firmware e espera o "pronto"
-./target/release/v39ii-cli scan       # move o carro e digitaliza a faixa
+./target/release/v39ii-cli scan                          # página inteira, cor, 300 dpi
+./target/release/v39ii-cli scan --mode gray --dpi 150 -o folha.png
+./target/release/v39ii-cli scan --height 15              # só uma faixa de 15 mm
 ```
 
-O `scan` cria `primeira-imagem.png` (2480 x 177 pixels) e a pasta `v39ii-leituras`, com os dados crus do sensor usados para acertar a calibração. A imagem sai mais escura que a da Epson: a curva de tons ainda não foi medida.
+O firmware `esfw0282.bin` é enviado sozinho quando falta. Ele é procurado em `~/v39ii-firmware` e em `/usr/share/epsonscan2`; outro lugar, só no `v39ii-cli`, com `--firmware caminho`.
 
-O firmware `esfw0282.bin` é procurado em `~/v39ii-firmware` e em `/usr/share/epsonscan2`. Outro lugar: `--firmware caminho`.
+Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diagnóstico.
 
-**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. Evite Ctrl+C durante o `scan`, porque ainda não sabemos cancelar no meio.
-
-A correção de luz embutida foi calculada para o scanner da gravação. Em outro V39 II, a imagem pode sair com listras.
-
-O número de série do scanner não aparece em nenhuma saída.
+**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. Evite Ctrl+C no `v39ii-cli scan`, porque ainda não sabemos cancelar no meio. No simple-scan e no `scanimage`, cancelar funciona, mas o scanner termina a página antes de aceitar outra.
 
 ### Nos programas de digitalização
 
@@ -55,9 +52,13 @@ O número de série do scanner não aparece em nenhuma saída.
 scanimage -L
 ```
 
-A lista deve mostrar `Epson Perfection V39 II`. Ao mandar digitalizar, o programa avisa que a operação não é suportada: por enquanto, só o `v39ii-cli scan` digitaliza.
+A lista deve mostrar `Epson Perfection V39 II`. Para digitalizar, use o simple-scan ou, trocando o nome pelo que apareceu na lista:
 
-Para ver o caminho inteiro funcionar, ligue o scanner simulado. Ele não usa o USB:
+```bash
+scanimage -d v39ii:usb:001:015 --mode Color --resolution 300 --format=png -o digitalizacao.png
+```
+
+Para testar sem o scanner, ligue o simulado. Ele não usa o USB:
 
 ```bash
 V39II_SIMULATE=1 scanimage -d v39ii:simulated --format=png -o teste.png
@@ -93,7 +94,7 @@ Não há endpoint de interrupção.
 | `sem permissão para abrir ...` | Rode `./packaging/install-udev.sh` e reconecte o cabo. Por SSH, entre no grupo `scanner`. |
 | `o scanner está em uso por outro programa` | Feche o Epson Scan 2, o simple-scan ou outro programa de digitalização. |
 | `scanimage -L` não mostra o V39 II | Rode `SANE_DEBUG_DLL=3 scanimage -L 2>&1 \| grep v39ii` e veja se a biblioteca foi carregada. |
-| `Operation not supported` ao digitalizar | É o esperado neste marco. Use `v39ii-cli scan`. |
+| `Error during device I/O` ao digitalizar | Rode com `SANE_DEBUG_V39II=1` para ver a causa. Se não for falta do firmware, reconecte o cabo. |
 | `resposta inesperada` ou `tempo esgotado` | Tire o cabo USB, espere 10 segundos e reconecte. A mensagem diz em que comando parou. |
 
 O SANE só repassa um código de erro. Para ver a mensagem completa do driver, use `SANE_DEBUG_V39II=1` (até `4` para mais detalhes).

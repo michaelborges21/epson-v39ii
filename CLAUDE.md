@@ -13,9 +13,9 @@ Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (
 | Marco | Estado |
 |---|---|
 | 1. Detecção USB | Pronto (PR 1), testado no scanner real, sem `sudo` |
-| 2. Esqueleto SANE com modo simulado | Pronto (PR 3): o scanner real aparece no `scanimage -L` e no simple-scan. Digitalizar ainda falha, como esperado |
-| 3. Firmware e protocolo | `firmware` e `scan` (faixa de 15 mm, cinza, 300 dpi) funcionaram no scanner real, com folha em branco (PR 4). Falta uma folha impressa e o `firmware` cinco vezes seguidas |
-| 4. Primeira varredura | Depois do 3: página inteira, cor e SANE. A conta da calibração já foi deduzida (`docs/protocolo.md`), mas o código ainda não a usa |
+| 2. Esqueleto SANE com modo simulado | Pronto (PR 3): o scanner real aparece no `scanimage -L` e no simple-scan |
+| 3. Firmware e protocolo | `firmware` e `scan` (faixa de 15 mm, cinza, 300 dpi) funcionaram no scanner real, com folha em branco (PR 4, na `main`). Falta o `firmware` cinco vezes seguidas |
+| 4. Primeira varredura | Aprovado em 2026-12-23. Página inteira em cor a 300 dpi funcionou no scanner real, pela linha de comando e pelo simple-scan (PR 5). Cancelar no meio e digitalizar de novo também. Falta conferir cinza pelo SANE e medir o alinhamento das cores em PNG. Depois: 600 e 1200 dpi |
 
 O objetivo é um driver próprio que digitaliza, sem o programa da Epson no dia a dia. **Caminho A**, escolhido pelo dono em 2026-12-23: instalar o Epson Scan 2 só para gravar o USB, guardar o firmware e desinstalá-lo quando o nosso driver digitalizar. Não peça para desinstalar antes: ainda faltam capturas.
 
@@ -36,7 +36,7 @@ cargo fmt --check
 cargo run -p v39ii-cli -- list          # não exige a regra udev
 cargo run -p v39ii-cli -- -v descriptors # abre o scanner e reserva a interface 0
 cargo run -p v39ii-cli -- firmware      # envia o firmware e espera o "pronto"
-cargo run -p v39ii-cli -- scan          # faixa de 15 mm em cinza; move o carro
+cargo run -p v39ii-cli -- scan          # página inteira em cor; move o carro
 ./packaging/install-udev.sh             # instala a regra udev; pede sudo
 
 cargo build --release && ./packaging/install-sane.sh  # instala o backend SANE; pede sudo
@@ -49,16 +49,16 @@ Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
 
 ## Código
 
-- `crates/v39ii-core`: USB (`device.rs`), descritores (`layout.rs`), resolução, modo e área (`params.rs`), protocolo (`protocol.rs`, `recipe.rs`, `transport.rs`), firmware (`firmware.rs`), montagem da imagem (`image.rs`), scanner simulado (`simulated.rs`) e erros com dica (`error.rs`). Não depende da CLI nem do SANE.
-- `crates/v39ii-core/recipes`: a gravação em texto que o `scan` repete. `testdata` tem os mesmos bytes, tirados direto do pcap, para o scanner emulado conferir.
-- `crates/v39ii-cli`: diagnóstico e primeira varredura pela linha de comando.
+- `crates/v39ii-core`: USB (`device.rs`), descritores (`layout.rs`), resolução, modo e área (`params.rs`), protocolo (`protocol.rs`, `recipe.rs`, `transport.rs`), firmware (`firmware.rs`), área em passos e linhas (`plan.rs`), correção de luz (`calibration.rs`), montagem da imagem (`image.rs`), varredura em segundo plano para o SANE (`stream.rs`), scanner simulado (`simulated.rs`) e erros com dica (`error.rs`). Não depende da CLI nem do SANE.
+- `crates/v39ii-core/recipes`: as gravações em texto que o driver repete, com `{nome}` nos valores que ele calcula. `testdata` tem os mesmos bytes, tirados direto do pcap, para o scanner emulado conferir.
+- `crates/v39ii-cli`: diagnóstico e digitalização pela linha de comando.
 - `crates/sane-v39ii`: `libsane-v39ii.so.1`, a biblioteca que o SANE carrega.
 - `packaging`: regra udev, registro no SANE e scripts de instalação.
 
 ## Regras
 
 - **Não invente protocolo.** Nenhum opcode, handshake ou cabeçalho sem captura USB ou fonte que o comprove. Cada lacuna vira um stub `TODO(protocol-capture)` que devolve erro e diz o que falta capturar.
-- **Erro no meio da conversa:** pare de enviar e peça para reconectar o cabo. O cancelamento ainda não foi gravado.
+- **Erro no meio da conversa:** pare de enviar e peça para reconectar o cabo. O cancelamento ainda não foi gravado: ao cancelar, o driver lê o resto da imagem e descarta.
 - **Não envie ESC/I direto ao scanner.** Esses comandos circulam entre o Epson Scan 2 e o plugin dele, não no cabo.
 - **Nunca versione** firmware (`*.bin`), capturas (`*.pcap`, `*.pcapng`) nem o número de série do scanner. O número de série também não pode aparecer em saídas, logs ou `Debug`.
 - Sem módulo de kernel: tudo roda no espaço do usuário.
