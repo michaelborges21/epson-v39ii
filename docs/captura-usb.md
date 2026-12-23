@@ -39,7 +39,7 @@ scanimage -d "$(scanimage -f '%d%n' | grep '^epsonscan2' | head -1)" --mode Colo
 
 ## 3. Capturar
 
-A primeira captura foi feita com o script `capturar_v39ii.py`, que não está neste repositório. Ele grava só o tráfego do scanner, mascara o número de série e zera os trechos do firmware. O resultado fica em `~/v39ii-captura.tar.xz`, e a cópia do firmware, em `~/v39ii-firmware`. Prefira esse script para a segunda rodada, se ele estiver na máquina. O modo manual abaixo ainda não foi testado.
+A primeira captura foi feita com o script `capturar_v39ii.py`, que não está neste repositório. Ele grava só o tráfego do scanner, mascara o número de série e zera os trechos do firmware. O resultado fica em `~/v39ii-captura.tar.xz`, e a cópia do firmware, em `~/v39ii-firmware`. A primeira rodada perdeu o fim da última etapa: o `tcpdump` recusou o sinal de parada, e o script empacotou o arquivo antes de gravar tudo. O `capturar_v39ii_2.py`, da segunda rodada, corrige isso e cobre 1200 a 4800 dpi, cinza a 600 e o cancelamento. O modo manual abaixo ainda não foi testado.
 
 **Antes de começar:**
 

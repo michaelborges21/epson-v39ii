@@ -2,8 +2,6 @@ use crate::image::Assembler;
 use crate::recipe::Slot;
 use crate::{Area, ColorMode, Error, MAX_HEIGHT_MM, MAX_WIDTH_MM, ScanSettings};
 
-/// Pixels crus por linha e por cor, em 300 dpi.
-pub const RAW_WIDTH: usize = 2592;
 /// Bytes sem significado conhecido no fim de cada bloco do sensor.
 pub const TRAILER: usize = 8;
 /// O Epson Scan 2 enche cada bloco com até 256 KiB de linhas.
@@ -14,13 +12,77 @@ const STEPS_PER_INCH: usize = 1200;
 const STEPS_TO_GLASS: usize = 63;
 const FIRST_PIXEL: usize = 193;
 
-/// Área pedida, traduzida para linhas e passos do scanner em 300 dpi.
+/// Um modo de leitura gravado: o roteiro e os números que só valem para ele.
+#[derive(Debug)]
+pub struct Source {
+    pub recipe: &'static str,
+    /// O que o sensor lê. Pode ser cor mesmo quando a imagem pedida é cinza.
+    pub mode: ColorMode,
+    pub dpi: usize,
+    /// Linhas por polegada que o scanner manda.
+    pub lpi: usize,
+    /// Pixels crus por linha e por cor.
+    pub width: usize,
+    /// Modo do motor durante a imagem.
+    motor: u8,
+    /// Dois campos de significado desconhecido em `1E 57`.
+    register: [usize; 2],
+    /// Bytes 8 a 17 de `1E 41`.
+    window: [u8; 10],
+}
+
+pub static GRAY_300: Source = Source {
+    recipe: include_str!("../recipes/cinza300.txt"),
+    mode: ColorMode::Gray,
+    dpi: 300,
+    lpi: 1200,
+    width: 2592,
+    motor: 0x0B,
+    register: [2048, 1128],
+    window: [1, 1, 1, 0x80, 0x80, 1, 0, 0x64, 0, 0xA0],
+};
+pub static COLOR_300: Source = Source {
+    recipe: include_str!("../recipes/cor300.txt"),
+    mode: ColorMode::Color,
+    dpi: 300,
+    lpi: 400,
+    width: 2592,
+    motor: 0x0B,
+    register: [2067, 1058],
+    window: [1, 1, 3, 0x80, 0x80, 0, 0, 0x64, 0, 0xA0],
+};
+pub static COLOR_600: Source = Source {
+    recipe: include_str!("../recipes/cor600.txt"),
+    mode: ColorMode::Color,
+    dpi: 600,
+    lpi: 600,
+    width: 5184,
+    motor: 0x08,
+    register: [2067, 1040],
+    window: [1, 1, 2, 0x80, 0x80, 0, 0, 0x64, 0, 0xA0],
+};
+
+impl Source {
+    /// O modo gravado que atende ao pedido.
+    fn choose(mode: ColorMode, dpi: usize) -> Option<&'static Self> {
+        match (dpi, mode) {
+            (75 | 150 | 300, ColorMode::Gray) => Some(&GRAY_300),
+            (75 | 150 | 300, ColorMode::Color) => Some(&COLOR_300),
+            // TODO(protocol-capture): cinza a 600 dpi não foi gravado. O driver
+            // lê em cor e converte no computador.
+            (600, _) => Some(&COLOR_600),
+            _ => None,
+        }
+    }
+}
+
+/// Área pedida, traduzida para linhas e passos do scanner.
 ///
-/// As contas reproduzem as três gravações de 300 dpi, com topo em 0 e 100 mm e
-/// altura de 15 e 115 mm. Alturas maiores são extrapolação, limitada ao vidro.
+/// As contas reproduzem as cinco gravações, com topo em 0 e 100 mm e altura de
+/// 10 a 115 mm. Alturas maiores são extrapolação, limitada ao vidro.
 #[derive(Debug, Clone, Copy)]
 pub struct ScanPlan {
-    pub mode: ColorMode,
+    pub source: &'static Source,
     /// Linhas entre o topo do vidro e o da área.
     pub top_line: usize,
     /// Linhas cruas da imagem.
@@ -31,9 +93,8 @@ impl ScanPlan {
     /// O plano e quem monta a imagem no tamanho anunciado ao programa.
     pub fn new(settings: &ScanSettings) -> Result<(Self, Assembler), Error> {
         let dpi = usize::from(settings.dpi);
-        if !matches!(dpi, 75 | 150 | 300) {
-            return Err(Error::UnsupportedResolution { dpi: settings.dpi });
-        }
+        let source = Source::choose(settings.mode, dpi)
+            .ok_or(Error::UnsupportedResolution { dpi: settings.dpi })?;
         let Area {
             left,
             top,
@@ -41,25 +102,25 @@ impl ScanPlan {
             bottom,
         } = settings.area;
         let size = settings.image_size();
-        let lpi = lines_per_inch(settings.mode);
+        let lpi = source.lpi;
         let glass = floor_units(MAX_HEIGHT_MM, lpi);
         let top_line = floor_units(top.min(bottom).clamp(0.0, MAX_HEIGHT_MM), lpi).min(glass - 1);
         let plan = Self {
-            mode: settings.mode,
+            source,
             top_line,
             lines: (size.height * lpi).div_ceil(dpi).min(glass - top_line),
         };
-        let left = floor_units(left.min(right).clamp(0.0, MAX_WIDTH_MM), 300);
-        Ok((plan, Assembler::new(settings.mode, dpi, lpi, left, size)))
+        let left = floor_units(left.min(right).clamp(0.0, MAX_WIDTH_MM), source.dpi);
+        Ok((plan, Assembler::new(source, settings.mode, dpi, left, size)))
     }
 
     /// Cores lidas pelo sensor.
     pub fn planes(&self) -> usize {
-        self.mode.bytes_per_pixel()
+        self.source.mode.bytes_per_pixel()
     }
 
     pub fn bytes_per_line(&self) -> usize {
-        RAW_WIDTH * self.planes()
+        self.source.width * self.planes()
     }
 
     fn lines_per_block(&self) -> usize {
@@ -76,18 +137,20 @@ impl ScanPlan {
 
     /// Bytes de um valor que depende só da área. `None` para os da calibração.
     pub fn fill(&self, slot: Slot) -> Option<Vec<u8>> {
-        let lpi = lines_per_inch(self.mode);
-        let steps = STEPS_PER_INCH / lpi;
-        // Os números fixos abaixo são os gravados em cada modo.
-        let (unknown, tail) = match self.mode {
-            ColorMode::Color => ([2067, 1058], [1, 1, 3, 0x80, 0x80, 0, 0, 0x64, 0, 0xA0]),
-            ColorMode::Gray => ([2048, 1128], [1, 1, 1, 0x80, 0x80, 1, 0, 0x64, 0, 0xA0]),
-        };
+        let source = self.source;
+        let steps = STEPS_PER_INCH / source.lpi;
         let mut bytes = Vec::new();
         match slot {
             Slot::Register => {
-                let fields = [300, lpi, 0, self.top_line, RAW_WIDTH, self.lines];
-                for field in fields.into_iter().chain(unknown).chain([0, 0]) {
+                let fields = [
+                    source.dpi,
+                    source.lpi,
+                    0,
+                    self.top_line,
+                    source.width,
+                    self.lines,
+                ];
+                for field in fields.into_iter().chain(source.register).chain([0, 0]) {
                     bytes.extend(le32(field));
                 }
                 bytes.extend([0, 0]);
@@ -97,27 +160,19 @@ impl ScanPlan {
                 bytes.extend(le32(STEPS_TO_GLASS + self.top_line * steps));
             }
             Slot::Advance => {
-                bytes.extend([0x0B, 0x00]);
+                bytes.extend([source.motor, 0x00]);
                 bytes.extend(le32(self.lines * steps));
             }
             Slot::Window => {
                 bytes.extend(&le32(FIRST_PIXEL)[..2]);
-                bytes.extend(&le32(FIRST_PIXEL + RAW_WIDTH)[..2]);
+                bytes.extend(&le32(FIRST_PIXEL + source.width)[..2]);
                 bytes.extend(le32(self.lines));
-                bytes.extend(tail);
+                bytes.extend(source.window);
                 bytes.extend(le32(self.lines_per_block()));
             }
             Slot::Levels | Slot::Table => return None,
         }
         Some(bytes)
-    }
-}
-
-/// Linhas por polegada que o scanner manda em 300 dpi.
-fn lines_per_inch(mode: ColorMode) -> usize {
-    match mode {
-        ColorMode::Color => 400,
-        ColorMode::Gray => 1200,
     }
 }
 
@@ -188,10 +243,14 @@ mod tests {
 
     #[test]
     fn never_leaves_the_glass() {
-        for mode in [ColorMode::Color, ColorMode::Gray] {
+        for (mode, dpi) in [
+            (ColorMode::Color, 75),
+            (ColorMode::Gray, 75),
+            (ColorMode::Color, 600),
+        ] {
             for (top, bottom) in [(0.0, 297.2), (297.2, 0.0), (290.0, 900.0), (297.2, 297.2)] {
-                let (plan, _) = ScanPlan::new(&settings(mode, 75, top, bottom)).unwrap();
-                let steps = STEPS_PER_INCH / lines_per_inch(mode);
+                let (plan, _) = ScanPlan::new(&settings(mode, dpi, top, bottom)).unwrap();
+                let steps = STEPS_PER_INCH / plan.source.lpi;
                 assert!(plan.lines > 0);
                 // 297,2 mm são 14.040 passos.
                 assert!((plan.top_line + plan.lines) * steps <= 14_040);
@@ -201,10 +260,10 @@ mod tests {
 
     #[test]
     fn refuses_a_resolution_without_a_recording() {
-        let result = ScanPlan::new(&settings(ColorMode::Gray, 600, 0.0, 15.0));
+        let result = ScanPlan::new(&settings(ColorMode::Gray, 1200, 0.0, 15.0));
         assert!(matches!(
             result,
-            Err(Error::UnsupportedResolution { dpi: 600 })
+            Err(Error::UnsupportedResolution { dpi: 1200 })
         ));
     }
 }

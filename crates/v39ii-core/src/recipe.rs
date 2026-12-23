@@ -4,10 +4,7 @@
 //! por linha. O driver repete esses comandos e só calcula os valores marcados com
 //! `{nome}`: a área pedida e a correção de luz.
 
-use crate::{ColorMode, Error};
-
-const GRAY_300: &str = include_str!("../recipes/cinza300.txt");
-const COLOR_300: &str = include_str!("../recipes/cor300.txt");
+use crate::Error;
 
 /// Um passo do roteiro.
 #[derive(Debug, PartialEq, Eq)]
@@ -67,15 +64,8 @@ pub enum Role {
     Other,
 }
 
-/// Roteiro de 300 dpi do modo pedido.
-pub fn load(mode: ColorMode) -> Result<Vec<Step>, Error> {
-    parse(match mode {
-        ColorMode::Gray => GRAY_300,
-        ColorMode::Color => COLOR_300,
-    })
-}
-
-fn parse(text: &str) -> Result<Vec<Step>, Error> {
+/// Transforma o texto de um roteiro em passos.
+pub fn parse(text: &str) -> Result<Vec<Step>, Error> {
     text.lines()
         .enumerate()
         .filter(|(_, line)| !line.starts_with('#') && !line.trim().is_empty())

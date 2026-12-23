@@ -4,12 +4,15 @@ use std::collections::VecDeque;
 use std::io::Read;
 
 use super::*;
-use crate::image::tone_curve;
+use crate::image::{luma, tone_curve};
+use crate::plan::{COLOR_300, COLOR_600, GRAY_300, Source};
 use crate::{ColorMode, ImageSize, stream};
 
 /// Uma digitalização gravada, com os bytes tirados direto do pcap. É outra fonte
 /// que não o roteiro: se um dos dois estiver errado, o teste falha.
 struct Recording {
+    source: &'static Source,
+    /// O que a imagem pede; pode ser cinza a partir de uma leitura em cor.
     mode: ColorMode,
     top_line: usize,
     lines: usize,
@@ -18,6 +21,7 @@ struct Recording {
 }
 
 const GRAY: Recording = Recording {
+    source: &GRAY_300,
     mode: ColorMode::Gray,
     top_line: 0,
     lines: 708,
@@ -25,11 +29,26 @@ const GRAY: Recording = Recording {
     table: include_bytes!("../testdata/cinza300-tabela.dat"),
 };
 const COLOR: Recording = Recording {
+    source: &COLOR_300,
     mode: ColorMode::Color,
     top_line: 1574,
     lines: 1810,
     wire: include_str!("../testdata/cor300-topo100-cabo.txt"),
     table: include_bytes!("../testdata/cor300-topo100-tabela.dat"),
+};
+
+const FINE: Recording = Recording {
+    source: &COLOR_600,
+    mode: ColorMode::Color,
+    top_line: 0,
+    lines: 236,
+    wire: include_str!("../testdata/cor600-cabo.txt"),
+    table: include_bytes!("../testdata/cor600-tabela.dat"),
+};
+/// Cinza a 600 dpi: os mesmos comandos, com a cor convertida no computador.
+const FINE_GRAY: Recording = Recording {
+    mode: ColorMode::Gray,
+    ..FINE
 };
 
 #[derive(Debug, Clone)]
@@ -125,37 +144,31 @@ fn hex(text: &str) -> Vec<u8> {
 impl Recording {
     fn plan(&self) -> ScanPlan {
         ScanPlan {
-            mode: self.mode,
+            source: self.source,
             top_line: self.top_line,
             lines: self.lines,
         }
     }
 
-    fn lines_per_inch(&self) -> usize {
-        if self.mode == ColorMode::Gray {
-            1200
-        } else {
-            400
-        }
-    }
-
     fn size(&self) -> ImageSize {
+        let width = 2480 * self.source.dpi / 300;
         ImageSize {
-            width: 2480,
-            height: self.lines * 300 / self.lines_per_inch(),
-            bytes_per_line: 2480 * self.mode.bytes_per_pixel(),
+            width,
+            height: self.lines * self.source.dpi / self.source.lpi,
+            bytes_per_line: width * self.mode.bytes_per_pixel(),
         }
     }
 
     fn assembler(&self) -> Assembler {
-        Assembler::new(self.mode, 300, self.lines_per_inch(), 0, self.size())
+        Assembler::new(self.source, self.mode, self.source.dpi, 0, self.size())
     }
 
     /// A gravação como eventos. As leituras que o usbmon perdeu são refeitas: a
     /// escura e a branca de modo que a calibração chegue à tabela da Epson, e a
     /// imagem com um padrão conhecido.
     fn script(&self) -> Vec<Wire> {
-        let planes = self.mode.bytes_per_pixel();
+        let planes = self.source.mode.bytes_per_pixel();
+        let width = self.source.width;
         // Antes das leituras do sensor já se sabe os níveis finais.
         let levels: Vec<u16> = self
             .wire
@@ -169,12 +182,12 @@ impl Recording {
             .chunks_exact(2)
             .map(|b| u16::from_le_bytes([b[0], b[1]]))
             .collect();
-        let dark: Vec<u16> = (0..2592)
+        let dark: Vec<u16> = (0..width)
             .map(|x| levels[3 + x % 2] + u16::from(self.table[2 * x]) * 16)
             .collect();
-        let white = (0..2592 * planes).map(|i| {
+        let white = (0..width * planes).map(|i| {
             let gain = u16::from(self.table[2 * i + 1]);
-            dark[i % 2592] + levels[i / 2592] + gain * 64
+            dark[i % width] + levels[i / width] + gain * 64
         });
         let as_block = |line: Vec<u16>| {
             line.into_iter()
@@ -238,12 +251,16 @@ impl Recording {
 
     /// Uma linha como o sensor manda: metades alternadas e a direita girada.
     fn scrambled(&self, plane: usize, raw_line: usize) -> Vec<u8> {
-        let row = raw_line * 300 / self.lines_per_inch();
-        (0..1296_usize)
+        let row = raw_line * self.source.dpi / self.source.lpi;
+        let (half, rotation, margin): (usize, usize, usize) = match self.source.dpi {
+            300 => (1296, 216, 16),
+            _ => (2592, 432, 32),
+        };
+        (0..half)
             .flat_map(|i| {
-                let right = 1296 + (i + 1296 - 216) % 1296;
-                [i, right].map(|sensor| match sensor.checked_sub(16) {
-                    Some(x) if x < 2480 => self.pattern(x, plane, row),
+                let right = half + (i + half - rotation) % half;
+                [i, right].map(|sensor| match sensor.checked_sub(margin) {
+                    Some(x) if x < self.size().width => self.pattern(x, plane, row),
                     _ => 255,
                 })
             })
@@ -253,7 +270,11 @@ impl Recording {
     /// Brilho do pixel `x`. Em cor, as linhas cruas cruzam as da imagem, então o
     /// padrão só muda na horizontal.
     fn pattern(&self, x: usize, plane: usize, row: usize) -> u8 {
-        let row = if self.mode == ColorMode::Gray { row } else { 0 };
+        let row = if self.source.mode == ColorMode::Gray {
+            row
+        } else {
+            0
+        };
         u8::try_from((x / 11 + row + plane * 80) % 251).unwrap()
     }
 }
@@ -275,14 +296,19 @@ fn check_image(recording: &Recording, image: &[u8]) {
     assert_eq!(image.len(), size.bytes_per_line * size.height);
     for (index, &value) in image.iter().enumerate() {
         let (row, column) = (index / size.bytes_per_line, index % size.bytes_per_line);
-        let raw = recording.pattern(column / planes, column % planes, row);
-        assert_eq!(value, tones[usize::from(raw)], "linha {row}, byte {column}");
+        let tone = |plane| tones[usize::from(recording.pattern(column / planes, plane, row))];
+        let expected = if planes == recording.source.mode.bytes_per_pixel() {
+            tone(column % planes)
+        } else {
+            luma([0, 1, 2].map(tone))
+        };
+        assert_eq!(value, expected, "linha {row}, byte {column}");
     }
 }
 
 #[test]
 fn replays_the_recorded_scans_byte_by_byte() {
-    for recording in [GRAY, COLOR] {
+    for recording in [GRAY, COLOR, FINE, FINE_GRAY] {
         let mut protocol = protocol(recording.script());
         let image = scan(&mut protocol, &recording).unwrap();
         assert!(protocol.transport.script.is_empty(), "sobrou gravação");

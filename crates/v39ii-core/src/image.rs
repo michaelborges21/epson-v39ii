@@ -1,15 +1,10 @@
 use std::collections::VecDeque;
 
-use crate::plan::RAW_WIDTH;
+use crate::plan::Source;
 use crate::{ColorMode, ImageSize};
 
-/// Cada linha vem em duas metades intercaladas.
-const HALF: usize = RAW_WIDTH / 2;
-/// A metade direita chega girada.
-const ROTATION: usize = 216;
-/// Pixels antes da borda esquerda do vidro.
+/// Pixels antes da borda esquerda do vidro, em 300 dpi.
 const MARGIN: usize = 16;
-const NATIVE_DPI: usize = 300;
 /// Curva de tons aproximada, ajustada em uma linha crua da gravação contra o PNG
 /// do Epson Scan 2: erro médio de 3 níveis em 255.
 const GAMMA: f64 = 1.25;
@@ -20,6 +15,9 @@ const GAMMA: f64 = 1.25;
 /// média das linhas cruas que ela cobre, com peso para as divididas entre duas.
 pub struct Assembler {
     size: ImageSize,
+    mode: ColorMode,
+    /// Pixels crus por linha e por cor.
+    raw_width: usize,
     planes: Vec<Plane>,
     /// Pixels do sensor que formam um pixel da imagem.
     bin: usize,
@@ -47,17 +45,20 @@ struct Plane {
 }
 
 impl Assembler {
-    /// `left` é a borda esquerda, em pixels de 300 dpi.
-    pub fn new(mode: ColorMode, dpi: usize, lpi: usize, left: usize, size: ImageSize) -> Self {
-        let bin = NATIVE_DPI / dpi;
+    /// `left` é a borda esquerda, em pixels da resolução de `source`.
+    pub fn new(source: &Source, mode: ColorMode, dpi: usize, left: usize, size: ImageSize) -> Self {
+        let bin = source.dpi / dpi;
+        let margin = MARGIN * source.dpi / 300;
         // O vermelho é lido 1/3 de linha antes do verde, e o azul, 1/3 depois.
         // Contar em terços mantém a conta exata.
-        let delays: &[(usize, usize)] = match mode {
+        let delays: &[(usize, usize)] = match source.mode {
             ColorMode::Gray => &[(0, 0)],
             ColorMode::Color => &[(dpi, 0), (0, 0), (0, dpi)],
         };
         Self {
             size,
+            mode,
+            raw_width: source.width,
             planes: delays
                 .iter()
                 .map(|&(skip, position)| Plane {
@@ -70,10 +71,10 @@ impl Assembler {
                 .collect(),
             bin,
             source: (0..size.width * bin)
-                .map(|x| raw_position((MARGIN + left + x).min(RAW_WIDTH - 1)))
+                .map(|x| raw_position((margin + left + x).min(source.width - 1), source.width))
                 .collect(),
             line_parts: dpi * 3,
-            row_parts: lpi * 3,
+            row_parts: source.lpi * 3,
             rows: 0,
             tones: tone_curve(),
         }
@@ -82,7 +83,7 @@ impl Assembler {
     /// Soma uma linha crua, com os planos de cor em sequência, e acrescenta a
     /// `output` as linhas que ficaram prontas.
     pub fn push(&mut self, raw: &[u8], output: &mut Vec<u8>) {
-        for (plane, line) in self.planes.iter_mut().zip(raw.chunks_exact(RAW_WIDTH)) {
+        for (plane, line) in self.planes.iter_mut().zip(raw.chunks_exact(self.raw_width)) {
             let skipped = plane.skip.min(self.line_parts);
             plane.skip -= skipped;
             let mut available = self.line_parts - skipped;
@@ -130,10 +131,17 @@ impl Assembler {
                 .iter_mut()
                 .filter_map(|plane| plane.ready.pop_front())
                 .collect();
-            if self.rows < self.size.height {
-                output.extend((0..self.size.width).flat_map(|x| colors.iter().map(move |c| c[x])));
-                self.rows += 1;
+            if self.rows == self.size.height {
+                continue;
             }
+            let columns = 0..self.size.width;
+            match (self.mode, &colors[..]) {
+                (ColorMode::Gray, [r, g, b]) => {
+                    output.extend(columns.map(|x| luma([r[x], g[x], b[x]])));
+                }
+                _ => output.extend(columns.flat_map(|x| colors.iter().map(move |c| c[x]))),
+            }
+            self.rows += 1;
         }
     }
 }
@@ -154,13 +162,22 @@ impl Plane {
 }
 
 /// Posição crua do pixel `x`: os bytes pares são a metade esquerda e os ímpares,
-/// a direita girada. Em Python: `e + d[216:] + d[:216]`.
-fn raw_position(x: usize) -> usize {
-    if x < HALF {
+/// a direita girada. Em Python, a 300 dpi: `e + d[216:] + d[:216]`.
+fn raw_position(x: usize, width: usize) -> usize {
+    let half = width / 2;
+    // 216 pixels a 300 dpi e 432 a 600.
+    let rotation = width / 12;
+    if x < half {
         2 * x
     } else {
-        2 * ((x - HALF + ROTATION) % HALF) + 1
+        2 * ((x - half + rotation) % half) + 1
     }
+}
+
+/// Brilho de uma cor, com os pesos usuais do vídeo (ITU-R BT.601).
+#[allow(clippy::cast_possible_truncation)]
+pub fn luma([r, g, b]: [u8; 3]) -> u8 {
+    ((u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000) as u8
 }
 
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
@@ -174,6 +191,7 @@ pub fn tone_curve() -> [u8; 256] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::plan::COLOR_300;
 
     /// Uma borda horizontal vista por três cores, cada uma 1/3 de linha depois da
     /// anterior, tem de sair na mesma altura.
@@ -185,7 +203,7 @@ mod tests {
             height: 15,
             bytes_per_line: 3,
         };
-        let mut assembler = Assembler::new(ColorMode::Color, 300, 400, 0, size);
+        let mut assembler = Assembler::new(&COLOR_300, ColorMode::Color, 300, 0, size);
         let mut image = Vec::new();
         for line in 0..20_usize {
             let raw: Vec<u8> = (0..3)
@@ -193,7 +211,7 @@ mod tests {
                     // Terços desta linha que ficam depois da borda.
                     let start = 3 * line + plane;
                     let white = (start + 3).saturating_sub((EDGE + 1).max(start)).min(3);
-                    vec![[0, 85, 170, 255][white]; RAW_WIDTH]
+                    vec![[0, 85, 170, 255][white]; COLOR_300.width]
                 })
                 .collect();
             assembler.push(&raw, &mut image);

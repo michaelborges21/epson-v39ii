@@ -35,8 +35,9 @@ pub fn start<T: Transport + Send + 'static>(
     mut assembler: Assembler,
     total: usize,
 ) -> (ImageStream, JoinHandle<()>) {
-    // Sem limite de tamanho: em 300 dpi, a página em cor ocupa 27 MB. Resoluções
-    // maiores vão precisar de um limite.
+    // Sem limite de tamanho: se o programa parar de ler, a página em cor ocupa até
+    // 27 MB em 300 dpi e 108 MB em 600. Um limite faria o scanner esperar no meio
+    // da imagem, e a gravação não mostra como ele reage. Resolva antes de 1200 dpi.
     let (sender, receiver) = channel();
     let worker = thread::spawn(move || {
         let result = protocol.start(&firmware).and_then(|_| {

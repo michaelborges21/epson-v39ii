@@ -137,7 +137,7 @@ impl Error {
             Self::UnexpectedLayout(_) => {
                 Some("rode `lsusb -v -d 04b8:013f` e compare com o README")
             }
-            Self::UnsupportedResolution { .. } => Some("use 75, 150 ou 300 dpi"),
+            Self::UnsupportedResolution { .. } => Some("use 75, 150, 300 ou 600 dpi"),
             Self::FirmwareNotFound => {
                 Some("copie-o para ~/v39ii-firmware; no v39ii-cli, --firmware aceita outro caminho")
             }

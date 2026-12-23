@@ -1,6 +1,6 @@
 # Protocolo do cabo
 
-Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. Os roteiros completos de 300 dpi, em cinza e em cor, estão em `crates/v39ii-core/recipes`, com o horário de cada comando.
+Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. Os roteiros completos de 300 dpi, em cinza e em cor, e de 600 dpi em cor estão em `crates/v39ii-core/recipes`, com o horário de cada comando.
 
 - **[C]** comprovado: está na gravação.
 - **[D]** deduzido: a conta fecha com a gravação, mas a interpretação é nossa.
@@ -60,7 +60,7 @@ A ordem está no roteiro. Em resumo [C]:
 5. Posição (`1E 01` e `1E 05`), parâmetros da imagem e leitura (`1E 47`).
 6. `1B 40` ao fim. O "ok" demora 1,2 s; provavelmente é o carro voltando [D].
 
-As leituras de memória do passo 3 usam o tipo `0B`: 16 bytes em `0x00040000` e depois blocos de 64 KiB. Em cinza, os quatro vêm de `0x00320000`. Em 300 dpi cor, são 17, entre `0x00040000` e `0x00070000`, fora de ordem.
+As leituras de memória do passo 3 usam o tipo `0B`: 16 bytes em `0x00040000` e depois blocos de 64 KiB. Em cinza, os quatro vêm de `0x00320000`. Em cor, são 17 em 300 dpi, entre `0x00040000` e `0x00070000`, e 20 em 600, entre `0x00070000` e `0x000D0000`, fora de ordem.
 
 As cinco digitalizações foram gravadas sem religar o scanner, então uma resposta igual nas cinco ainda pode mudar entre uma ligação e outra. Foi o caso de `1E 87`: `01 00 F4 FF E8 FF` na gravação e `01 00 F8 FF E7 FF` no primeiro teste do driver. Parecem ser -12 e -24, depois -8 e -25 [D]. Não sabemos o que medem nem se o Epson Scan 2 muda algum comando por causa delas.
 
@@ -90,6 +90,14 @@ Em cor, o formato é o mesmo, com três planos por linha: vermelho, verde e azul
 As cores são lidas uma depois da outra, com o carro em movimento, e saem desencontradas. Medimos 0,22 linha de 300 dpi entre cada par, perto de 1/3 de linha crua (0,25). O driver compensa 1/3 de linha crua. Nos PNGs da Epson o desencontro é zero. [D] No scanner real, a mesma capa de livro ficou com menos desencontro depois da correção. A medida veio de um PDF, e o JPEG dele esconde parte do efeito: falta repetir em PNG.
 
 Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa aberta, aparecem listras verticais fracas a cada 3,56 pixels (0,3 mm). Elas não dependem do nível escuro nem de pixel par ou ímpar. O mais provável é que venham da fileira de lentes do sensor, fora de foco. [D]
+
+## 600 dpi
+
+- **Linha:** as metades têm 2592 pixels, a direita chega girada em 432 e a imagem começa no pixel 32. [D] Prova do giro: montadas assim, as tabelas de correção de 300 e de 600 dpi coincidem pixel a pixel, com correlação de 0,995 nas três cores; com qualquer outro giro, fica abaixo de 0,93.
+- **Fim da varredura:** a gravação parou um bloco antes do fim. O driver encerra com `1B 40`, como nas quatro digitalizações de 300 dpi. [D]
+- **Cinza:** não foi gravado. O driver lê em cor, com os comandos gravados, e converte no computador com os pesos 0,299, 0,587 e 0,114.
+- **Área:** só 10 mm a partir do topo foram gravados. Altura e topo maiores usam as contas acima, que valeram em 300 dpi. [D]
+- **Ainda sem teste no scanner real.** A página em cor tem 107 MB.
 
 ## Calibração [D]
 
@@ -125,4 +133,4 @@ O que não fecha:
 ## O que falta
 
 - **Página inteira:** as contas acima vêm de gravações até 216 mm do topo. A extrapolação até 297 mm funcionou no scanner real.
-- **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura. Sem o comando de cancelar, o driver lê o resto da página e descarta. No scanner real isso funcionou pelo simple-scan, e a varredura seguinte saiu completa.
+- **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura. A segunda rodada de gravação cobre tudo, menos os erros. Sem o comando de cancelar, o driver lê o resto da página e descarta. No scanner real isso funcionou pelo simple-scan, e a varredura seguinte saiu completa.

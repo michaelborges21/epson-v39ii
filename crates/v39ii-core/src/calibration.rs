@@ -1,7 +1,7 @@
 use tracing::debug;
 
 use crate::Error;
-use crate::plan::{RAW_WIDTH, TRAILER};
+use crate::plan::TRAILER;
 use crate::recipe::Slot;
 
 /// Faixa aceita para o nível de luz. As gravações ficaram entre 37.000 e 38.600;
@@ -14,6 +14,8 @@ const PLAUSIBLE_LIGHT: std::ops::RangeInclusive<f64> = 20_000.0..=56_000.0;
 /// sensibilidade própria, medida sobre a faixa branca interna. A conta foi
 /// deduzida das leituras e está explicada em `docs/protocolo.md`.
 pub struct Calibration {
+    /// Pixels crus por linha e por cor.
+    width: usize,
     planes: usize,
     /// Leituras cruas, em u16, com os planos de cor em sequência.
     dark: Vec<u8>,
@@ -23,8 +25,9 @@ pub struct Calibration {
 }
 
 impl Calibration {
-    pub fn new(planes: usize) -> Self {
+    pub fn new(width: usize, planes: usize) -> Self {
         Self {
+            width,
             planes,
             dark: Vec::new(),
             white: Vec::new(),
@@ -71,25 +74,30 @@ impl Calibration {
 
     /// Escuro de cada pixel, igual para todas as cores.
     fn dark_line(&self) -> Result<Vec<f64>, Error> {
-        let lines = lines(&self.dark, 1);
+        let lines = self.lines(&self.dark, 1);
         if lines.is_empty() {
             return Err(Error::Calibration("faltou a leitura escura"));
         }
-        Ok((0..RAW_WIDTH).map(|x| mean(&column(&lines, x))).collect())
+        Ok((0..self.width).map(|x| mean(&column(&lines, x))).collect())
+    }
+
+    /// Separa a leitura em linhas de `planes` cores.
+    fn lines<'a>(&self, data: &'a [u8], planes: usize) -> Vec<&'a [u8]> {
+        data.chunks_exact(self.width * planes * 2).collect()
     }
 
     fn compute_table(&mut self) -> Result<(), Error> {
         let dark = self.dark_line()?;
         let blacks = blacks(&dark);
-        let lines = lines(&self.white, self.planes);
+        let lines = self.lines(&self.white, self.planes);
         if lines.is_empty() {
             return Err(Error::Calibration("faltou a leitura branca"));
         }
-        let mut table = Vec::with_capacity(RAW_WIDTH * self.planes * 2);
+        let mut table = Vec::with_capacity(self.width * self.planes * 2);
         let mut clipped = 0;
         for plane in 0..self.planes {
-            let light: Vec<f64> = (0..RAW_WIDTH)
-                .map(|x| brighter_half(column(&lines, plane * RAW_WIDTH + x)) - dark[x])
+            let light: Vec<f64> = (0..self.width)
+                .map(|x| brighter_half(column(&lines, plane * self.width + x)) - dark[x])
                 .collect();
             let reference = lowest(light.iter());
             debug!(plane, reference, "nível de luz");
@@ -97,7 +105,7 @@ impl Calibration {
                 return Err(Error::Calibration("a luz do sensor está fora do esperado"));
             }
             self.levels[plane] = to_u16(reference);
-            for x in 0..RAW_WIDTH {
+            for x in 0..self.width {
                 let gain = (light[x] - reference) / 64.0;
                 let zero = (dark[x] - blacks[x % 2]) / 16.0;
                 clipped += usize::from(gain >= 256.0 || zero >= 256.0);
@@ -119,11 +127,6 @@ impl Calibration {
 /// O pixel mais escuro de cada metade do sensor.
 fn blacks(dark: &[f64]) -> [f64; 2] {
     [0, 1].map(|half| lowest(dark.iter().skip(half).step_by(2)))
-}
-
-/// Separa a leitura em linhas de `planes` cores.
-fn lines(data: &[u8], planes: usize) -> Vec<&[u8]> {
-    data.chunks_exact(RAW_WIDTH * planes * 2).collect()
 }
 
 /// Os valores de um pixel em todas as linhas.
