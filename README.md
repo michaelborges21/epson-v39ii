@@ -2,7 +2,7 @@
 
 Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660) no Linux.
 
-**Estado:** marco 3, em teste. A linha de comando envia o firmware e digitaliza uma faixa de 15 mm em cinza, a 300 dpi. No `scanimage` e no simple-scan (Digitalizador de Documentos) o scanner aparece, mas ainda não digitaliza; um modo simulado gera uma imagem de teste.
+**Estado:** marco 3. A linha de comando envia o firmware e digitaliza uma faixa de 15 mm em cinza, a 300 dpi. No `scanimage` e no simple-scan (Digitalizador de Documentos) o scanner aparece, mas ainda não digitaliza; um modo simulado gera uma imagem de teste.
 
 ## Instalar
 

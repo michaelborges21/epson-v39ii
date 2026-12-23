@@ -50,7 +50,7 @@ A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em c
 | Lacuna | Captura necessária |
 |---|---|
 | Resposta de erro do scanner | Ainda não vista em nenhuma captura |
-| Conta da calibração | Nenhuma: o `v39ii-cli scan` salva as leituras do sensor |
+| Calibração em cor e a 600 dpi | Nenhuma: basta o driver salvar as leituras desses modos |
 | Parâmetros por resolução | A mesma área a 1200, 2400 e 4800 dpi, e cinza a 600 |
 | Cancelamento | Cancelar no meio de uma varredura a 600 dpi |
 | Botões (fase 2) | Driver da Epson no Windows, ou teste direto depois de conhecer o protocolo |

@@ -5,7 +5,7 @@ Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. O
 - **[C]** comprovado: está na gravação.
 - **[D]** deduzido: a conta fecha com a gravação, mas a interpretação é nossa.
 
-O código foi conferido byte a byte contra a gravação. Falta conferir no scanner real.
+O código foi conferido byte a byte contra a gravação e, em 2026-12-23, digitalizou a faixa de 300 dpi em cinza no scanner real.
 
 ## Transporte [C]
 
@@ -84,8 +84,39 @@ No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `0
 - A imagem começa no pixel 16. Quatro linhas cruas viram uma.
 - Os tons são mais escuros que os do PNG da Epson, que aplica uma curva ainda não medida.
 
+## Calibração [D]
+
+Conta deduzida das leituras do scanner real e da tabela que a Epson calculou para ele em 300 dpi cinza. O driver ainda não a usa: ele envia a tabela da Epson.
+
+As leituras do sensor são u16. `escuro` é a média das 32 linhas da leitura escura (linha 163 do roteiro). `branco` vem das 192 linhas da passada branca (linha 213). Um valor por pixel, na ordem crua do cabo:
+
+```python
+preto = [escuro[0::2].min(), escuro[1::2].min()]   # um nível por metade do sensor
+baixo = (escuro - preto_da_metade) // 16
+luz   = branco - escuro
+ref   = luz.min()                                  # um nível por cor
+alto  = (luz - ref) // 64
+tabela = alto * 256 + baixo                        # u16, enviada com 1E 84
+```
+
+O `1E 42` da imagem leva `ref` das três cores e depois os dois níveis de preto, repetidos para cada cor.
+
+O que sustenta a conta:
+
+- `baixo` acompanha o escuro com correlação de 0,995 e 0,999 (uma por metade), e inclinação de 1/16.
+- `alto` acompanha a luz com 0,996 e 0,994, e inclinação de 1/64.
+- Nas cinco tabelas gravadas, o menor valor de cada parte é 0, como a subtração do mínimo exige.
+- Recalculada com as leituras novas, a tabela cabe em 8 bits por parte (máximos 247 e 212; na da Epson, 250 e 214).
+
+O que não fecha:
+
+- `ref` deu 36.950 com a média das linhas, e a Epson usou 37.977, 2,8% a mais. As leituras são de outra ligação do scanner, então pode ser variação da luz ou outra forma de resumir as linhas.
+- Numa folha branca, a média deixa listras um pouco maiores que a tabela da Epson (desvio de 0,69 contra 0,43 níveis em 240). A média da metade mais clara das linhas reduz para 0,58, talvez por ignorar poeira.
+- Não sabemos para que servem as duas passadas extras nem as leituras de memória em `0x00320000`, que vieram idênticas nas quatro vezes. A conta acima não precisa delas.
+- Para cor e 600 dpi, a conta ainda não foi conferida: faltam as leituras.
+
 ## O que falta
 
-- **Calibração:** a gravação perdeu o conteúdo das leituras do sensor. O `v39ii-cli scan` as salva em `v39ii-leituras`, com nomes `LINHA-COMANDO-BLOCO.bin`, em que a linha é a do roteiro. Até lá, a tabela de correção é a que a Epson calculou para o scanner da gravação.
+- **Calibração no driver:** usar a conta acima e testá-la no scanner. As leituras cruas saem em `v39ii-leituras`, com nomes `LINHA-COMANDO-BLOCO.bin`, em que a linha é a do roteiro.
 - **Página inteira:** o roteiro cobre 15 mm. Outras alturas dependem das fórmulas [D].
 - **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura.
