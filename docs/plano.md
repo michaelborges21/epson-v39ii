@@ -1,0 +1,75 @@
+# Plano do driver
+
+Cada marco só começa com a aprovação do dono do projeto. O estado atual está no `CLAUDE.md`.
+
+## Escopo da primeira versão
+
+- Cor e cinza em 8 bits, a 300, 600 e 1200 dpi.
+- 75 e 150 dpi por redução no computador.
+- 2400 e 4800 dpi, interface gráfica e botões ficam para depois.
+
+Supõe-se que o scanner aceite 300, 600 e 1200 dpi pelo cabo. Falta confirmar na captura.
+
+## Marcos
+
+### 1. Detecção USB
+
+- Sem `sudo`, a CLI encontra `04b8:013f`, reserva a interface 0 e mostra os endpoints.
+- Sem permissão ou sem scanner, o erro diz o que fazer.
+
+### 2. Esqueleto SANE
+
+- `scanimage -L` lista o V39 II, e `scanimage -A` mostra as opções.
+- No modo simulado, `scanimage` e simple-scan salvam uma imagem de teste, e cancelar no meio não trava.
+- Com o scanner real, `sane_start` devolve `SANE_STATUS_UNSUPPORTED`, sem fingir que funciona.
+- Um `panic` forçado vira erro SANE e não derruba o aplicativo.
+
+### 3. Firmware e protocolo
+
+Começa pelas capturas (`docs/captura-usb.md`). O código vem depois.
+
+- `docs/protocolo.md`, a criar, descreve cada mensagem e indica o quadro da captura que a comprova.
+- O replay da captura passa nos testes, sem hardware. Os dados de teste não levam firmware nem número de série.
+- `v39ii-cli firmware`, a criar, leva o scanner recém-ligado ao estado pronto cinco vezes seguidas.
+
+**Portão:** se a captura não explicar o protocolo, pare e leve a escolha ao dono: ampliar a captura, chamar o `es2intif` como processo externo (mantém uma dependência fechada) ou encerrar.
+
+### 4. Primeira varredura
+
+- `v39ii-cli scan`, a criar, salva um PNG de 300 dpi em cor e outro em cinza, com dimensões e cores certas.
+- `scanimage` e simple-scan digitalizam uma página A4 inteira.
+- Cancelar devolve o carro à origem, e a varredura seguinte funciona.
+- As outras resoluções entram depois que 300 dpi estiver estável.
+
+## Decisões técnicas
+
+- **`nusb` em vez de `rusb`:** não depende da libusb, permite várias transferências na fila e cancela as pendentes.
+- **Transporte atrás de um trait `UsbTransport`**, no marco 3: os testes usam capturas gravadas, e trocar de biblioteca afeta um só arquivo.
+- **Imagem em fluxo de linhas:** um A4 colorido a 4800 dpi tem 6,87 GB. Nunca guarde a página inteira na memória.
+
+## Regras do SANE para o backend
+
+Levantadas no código do SANE 1.4.0 e do simple-scan 48.1:
+
+- **Símbolos:** o carregador procura `sane_v39ii_init`, `sane_v39ii_open` e assim por diante. Só com os nomes genéricos, o backend carrega e não funciona.
+- **Descarga:** o SANE chama `dlclose` em `sane_exit`, mas o `nusb` mantém uma thread viva. Ligue a biblioteca com `-z nodelete`.
+- **Cancelamento:** o `scanimage` chama `sane_cancel` dentro de um tratador de sinal. Ali, só marque um `AtomicBool`; a limpeza fica para a thread de leitura.
+- **Leitura:** `sane_read` bloqueia até ter dados. Com zero bytes, o simple-scan repete a chamada sem pausa.
+- **Resolução:** use lista de valores, não faixa. O simple-scan multiplica o valor pelo passo da faixa.
+- **Área:** `tl-x`, `tl-y`, `br-x` e `br-y` são faixas em milímetros.
+- **Opções:** a contagem fica no índice 0. `source` tem `Flatbed`; `mode` tem `Color` e `Gray`.
+- **Memória do FFI:** descritores e strings vivem no handle até `sane_close`.
+- **Instalação:** a biblioteca vai para `/usr/lib/x86_64-linux-gnu/sane/libsane-v39ii.so.1`, e `/etc/sane.d/dll.d/v39ii` contém a linha `v39ii`.
+
+## Regra udev
+
+`65-epson-v39ii.rules` precisa ficar entre 60 e 73:
+
+- Antes da `73-seat-late.rules`, que aplica o `uaccess`.
+- Depois da `60-libsane1.rules`, que desliga a suspensão USB de quem já tem `libsane_matched`.
+
+Mantenha `ACTION!="remove"`: desde o systemd 258, uma regra restrita a `add` não basta.
+
+## Testar o USB sem o scanner
+
+No marco 1, um V39 II virtual foi criado em uma VM QEMU com o kernel 6.8 do Ubuntu e os módulos `usbip-core` e `vhci-hcd`. Um programa em C anexa um socketpair em `/sys/devices/platform/vhci_hcd.0/attach` e responde com os descritores. O kernel do Ubuntu não traz o `dummy_hcd`. Esse programa não está no repositório; com o scanner na mesa, o teste direto é mais simples.
