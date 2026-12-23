@@ -85,9 +85,11 @@ No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `0
 - A imagem começa no pixel 16. Quatro linhas cruas viram uma.
 - Os tons são mais escuros que os do PNG da Epson. O driver aplica `saida = 255 * (cru / 255) ** (1 / 1.25)`, ajuste feito em uma única linha, com erro médio de 3 níveis. [D]
 
-Em cor, o formato é o mesmo, com três planos por linha: vermelho, verde e azul [D]. Uma mancha de café saiu bege, como deve ser; falta conferir com cores vivas. O scanner manda 400 linhas por polegada, e o driver reduz para 300 pela média.
+Em cor, o formato é o mesmo, com três planos por linha: vermelho, verde e azul [D]. Uma capa de livro com verde, vermelho, azul e amarelo saiu com as cores certas. O scanner manda 400 linhas por polegada, e o driver reduz para 300 pela média.
 
 As cores são lidas uma depois da outra, com o carro em movimento, e saem desencontradas. Medimos 0,22 linha de 300 dpi entre cada par, perto de 1/3 de linha crua (0,25). O driver compensa 1/3 de linha crua. Nos PNGs da Epson o desencontro é zero. [D]
+
+Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa aberta, aparecem listras verticais fracas a cada 3,56 pixels (0,3 mm). Elas não dependem do nível escuro nem de pixel par ou ímpar. O mais provável é que venham da fileira de lentes do sensor, fora de foco. [D]
 
 ## Calibração [D]
 
