@@ -147,7 +147,11 @@ fn replays_the_recorded_scan_byte_by_byte() {
     let mut protocol = protocol(recorded_scan());
     let mut readings = Vec::new();
     let image = protocol
-        .scan_gray_300(|r| readings.push((r.opcode, r.data.len())))
+        .scan_gray_300(|r| {
+            if r.recorded.is_none() {
+                readings.push((r.opcode, r.data.len()));
+            }
+        })
         .unwrap();
 
     assert!(protocol.transport.script.is_empty(), "sobrou gravação");
@@ -163,24 +167,50 @@ fn replays_the_recorded_scan_byte_by_byte() {
     assert_eq!((readings.len() - memory, memory), (38, 4));
 }
 
-#[test]
-fn accepts_only_the_replies_that_varied_in_the_recording() {
-    // O contador e a chave da calibração mudam a cada uso.
-    let mut script = recorded_scan();
-    for (index, event) in recorded_scan().iter().enumerate() {
-        if let Event::Host(sent) = event
-            && (sent == &hex("05000400") || sent == &hex("090010ff1f0210000000"))
-        {
-            let last = script[index + 1..]
-                .iter_mut()
-                .take_while(|e| matches!(e, Event::Scanner(_)))
-                .last();
-            if let Some(Event::Scanner(reply)) = last {
-                reply.fill(0x77);
-            }
+/// Troca as respostas iguais a `recorded` por `new`.
+fn change_replies(script: &mut [Event], recorded: &str, new: &str) {
+    let mut found = false;
+    for event in script {
+        if matches!(event, Event::Scanner(data) if *data == hex(recorded)) {
+            *event = Event::Scanner(hex(new));
+            found = true;
         }
     }
-    protocol(script).scan_gray_300(|_| {}).unwrap();
+    assert!(found, "{recorded} não está na gravação");
+}
+
+#[test]
+fn accepts_measures_that_differ_from_the_recording() {
+    let mut script = recorded_scan();
+    // Valores vistos no primeiro teste no scanner real, em 2026-12-23.
+    change_replies(&mut script, "0100f4ffe8ff", "0100f8ffe7ff");
+    change_replies(&mut script, "1c030000", "77777777");
+    change_replies(&mut script, "e6000000", "e7000000");
+    let mut different = Vec::new();
+    protocol(script)
+        .scan_gray_300(|r| {
+            if r.recorded.is_some_and(|recorded| recorded != r.data) {
+                different.push(r.line);
+            }
+        })
+        .unwrap();
+    assert_eq!(different, [15, 17, 21, 32, 165, 219]);
+}
+
+#[test]
+fn refuses_another_model_and_a_different_state_before_moving() {
+    for (recorded, new) in [
+        (
+            "4550534f4e20202050657266656374696f6e205633394949312e3030",
+            "4550534f4e20202050657266656374696f6e2056333920202020312e3030",
+        ),
+        ("58000000", "28000000"),
+    ] {
+        let mut script = recorded_scan();
+        change_replies(&mut script, recorded, new);
+        let error = protocol(script).scan_gray_300(|_| {}).unwrap_err();
+        assert!(matches!(error, Error::UnexpectedReply { .. }), "{error}");
+    }
 }
 
 #[test]

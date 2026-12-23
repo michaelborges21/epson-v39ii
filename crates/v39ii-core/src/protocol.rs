@@ -16,7 +16,7 @@ const MOVE: [u8; 2] = [0x1E, 0x05];
 /// Lê os blocos do sensor.
 const READ_SENSOR: [u8; 2] = [0x1E, 0x47];
 
-/// Dados que o scanner devolveu e que a gravação original não guardou.
+/// Dados que o scanner devolveu: leituras do sensor, da memória ou medidas.
 pub struct Reading<'a> {
     /// Linha do comando em `recipes/cinza300.txt`.
     pub line: usize,
@@ -26,6 +26,8 @@ pub struct Reading<'a> {
     pub block: usize,
     /// Conteúdo cru.
     pub data: &'a [u8],
+    /// Nas medidas curtas, o que o scanner da gravação respondeu.
+    pub recorded: Option<&'a [u8]>,
 }
 
 /// Esperas. Os testes usam valores curtos.
@@ -104,12 +106,17 @@ impl<T: Transport> Protocol<T> {
                 continue;
             };
             let blocks = self.run(&command)?;
+            let recorded = command.parts.iter().find_map(|part| match part {
+                Part::Measure(bytes) => Some(bytes.as_slice()),
+                _ => None,
+            });
             for (index, data) in blocks.iter().enumerate() {
                 on_reading(&Reading {
                     line: command.line,
                     opcode: command.opcode,
                     block: index + 1,
                     data,
+                    recorded,
                 });
             }
             if command.opcode == READ_SENSOR {
@@ -132,8 +139,8 @@ impl<T: Transport> Protocol<T> {
             match part {
                 Part::Send(data) => self.write(data)?,
                 Part::Expect(bytes) => self.expect(&place, bytes)?,
-                Part::ExpectLen(len) => {
-                    self.read_exact(&place, *len)?;
+                Part::Measure(recorded) => {
+                    blocks.push(self.read_exact(&place, recorded.len())?);
                 }
                 Part::Data(len) => blocks.push(self.read_exact(&place, *len)?),
             }

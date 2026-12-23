@@ -14,7 +14,7 @@ Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (
 |---|---|
 | 1. Detecção USB | Pronto (PR 1), testado no scanner real, sem `sudo` |
 | 2. Esqueleto SANE com modo simulado | Pronto (PR 3): o scanner real aparece no `scanimage -L` e no simple-scan. Digitalizar ainda falha, como esperado |
-| 3. Firmware e protocolo | Código pronto, testado só com scanner emulado: `firmware` e `scan` (faixa de 15 mm, cinza, 300 dpi). Falta o teste no scanner real |
+| 3. Firmware e protocolo | `firmware` funcionou no scanner real. `scan` (faixa de 15 mm, cinza, 300 dpi) parou em `1e 87`, já corrigido; falta repetir |
 | 4. Primeira varredura | Depois do 3: página inteira, cor e SANE. Depende da calibração própria |
 
 O objetivo é um driver próprio que digitaliza, sem o programa da Epson no dia a dia. **Caminho A**, escolhido pelo dono em 2026-12-23: instalar o Epson Scan 2 só para gravar o USB, guardar o firmware e desinstalá-lo quando o nosso driver digitalizar. Não peça para desinstalar antes: ainda faltam capturas.

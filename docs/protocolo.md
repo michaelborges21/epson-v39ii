@@ -62,7 +62,9 @@ A ordem está no roteiro. Em resumo [C]:
 
 As leituras de memória do passo 3 usam o tipo `0B`: 16 bytes em `0x00040000` e depois blocos de 64 KiB. Em cinza, os quatro vêm de `0x00320000`. Em 300 dpi cor, são 17, entre `0x00040000` e `0x00070000`, fora de ordem.
 
-Só duas respostas curtas variaram entre as cinco digitalizações: o contador (`1E E4` com `05`) e a chave da última calibração (`1E 83` em `0x021FFF10`). O driver exige as outras iguais às gravadas.
+As cinco digitalizações foram gravadas sem religar o scanner, então uma resposta igual nas cinco ainda pode mudar entre uma ligação e outra. Foi o caso de `1E 87`: `01 00 F4 FF E8 FF` na gravação e `01 00 F8 FF E7 FF` no primeiro teste do driver. Parecem ser -12 e -24, depois -8 e -25 [D]. Não sabemos o que medem nem se o Epson Scan 2 muda algum comando por causa delas.
+
+No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `05`), a chave da calibração, `1E 87`, `1E 92`, `1E 08`, o primeiro `1B 25` e o cabeçalho em `0x00040000`. O driver confere o tamanho delas, salva o valor e avisa se mudou. As outras precisam ser iguais, inclusive o modelo e o `1B 25` que antecede o movimento até o topo da área.
 
 ## Valores por modo
 

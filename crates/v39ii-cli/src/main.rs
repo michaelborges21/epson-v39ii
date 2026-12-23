@@ -118,6 +118,14 @@ fn scan(scanner: &Scanner, firmware: &Firmware, output: &Path, readings: &Path) 
     let mut saved = Ok(());
     let image = scanner.scan_gray_strip(firmware, |reading| {
         let [a, b] = reading.opcode;
+        if let Some(recorded) = reading.recorded
+            && recorded != reading.data
+        {
+            println!(
+                "aviso: {a:02x} {b:02x}, linha {}: {:02x?}, na gravação {recorded:02x?}",
+                reading.line, reading.data
+            );
+        }
         let name = format!("{:03}-{a:02x}{b:02x}-{}.bin", reading.line, reading.block);
         if saved.is_ok() {
             saved = fs::write(readings.join(name), reading.data);

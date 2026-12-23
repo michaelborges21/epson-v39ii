@@ -31,8 +31,9 @@ pub enum Part {
     Send(Vec<u8>),
     /// Resposta que precisa ser igual à gravada.
     Expect(Vec<u8>),
-    /// Resposta que muda a cada uso: só o tamanho é conferido.
-    ExpectLen(usize),
+    /// Medida ou dado do aparelho, marcado com `<~` no roteiro. O valor gravado
+    /// serve de comparação; só o tamanho é conferido.
+    Measure(Vec<u8>),
     /// Dados do sensor ou da memória, a guardar.
     Data(usize),
 }
@@ -59,33 +60,15 @@ fn parse_line(line: usize, text: &str) -> Option<Step> {
     }
     first.parse::<f64>().ok()?; // horário na gravação
     let opcode = hex(columns.next()?)?.try_into().ok()?;
-    let mut parts = columns.map(parse_part).collect::<Option<Vec<_>>>()?;
+    let parts = columns.map(parse_part).collect::<Option<Vec<_>>>()?;
     if parts.is_empty() {
         return None;
-    }
-    if reply_varies(opcode, &parts)
-        && let Some(part) = parts.last_mut()
-        && let Part::Expect(bytes) = part
-    {
-        *part = Part::ExpectLen(bytes.len());
     }
     Some(Step::Command(Command {
         line,
         opcode,
         parts,
     }))
-}
-
-/// Só duas respostas curtas mudaram entre as cinco digitalizações gravadas: o
-/// contador e a chave da última calibração.
-fn reply_varies(opcode: [u8; 2], parts: &[Part]) -> bool {
-    parts.iter().any(|part| match part {
-        Part::Send(sent) => {
-            (opcode == [0x1E, 0xE4] && sent.starts_with(&[0x05]))
-                || (opcode == [0x1E, 0x83] && sent.starts_with(&[0x09]))
-        }
-        _ => false,
-    })
 }
 
 fn parse_part(text: &str) -> Option<Part> {
@@ -96,6 +79,7 @@ fn parse_part(text: &str) -> Option<Part> {
     match (direction, summary) {
         (">", None) => hex(content).map(Part::Send),
         ("<", None) => hex(content).map(Part::Expect),
+        ("<~", None) => hex(content).map(Part::Measure),
         (">", Some("256 B, identidade 00..ff")) => Some(Part::Send((0..=255).collect())),
         (">", Some("5184 B, tabelas/3-cinza300.bin")) => Some(Part::Send(GRAY_300_TABLE.to_vec())),
         ("<", Some(size)) => size.split_once(" B")?.0.parse().ok().map(Part::Data),
