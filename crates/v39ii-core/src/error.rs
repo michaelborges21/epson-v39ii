@@ -29,6 +29,10 @@ pub enum Error {
     #[error("descritores USB inesperados: {0}")]
     UnexpectedLayout(&'static str),
 
+    /// O comando de varredura ainda não foi descoberto.
+    #[error("este driver ainda não sabe digitalizar com o V39 II")]
+    ProtocolUnknown,
+
     /// Outra falha do sistema ou do nusb.
     #[error("falha USB ao {action}")]
     Usb {
@@ -56,6 +60,9 @@ impl Error {
             Self::Disconnected => Some("reconecte o cabo e tente de novo"),
             Self::UnexpectedLayout(_) => {
                 Some("rode `lsusb -v -d 04b8:013f` e compare com o README")
+            }
+            Self::ProtocolUnknown => {
+                Some("para testar o caminho até o programa, use V39II_SIMULATE=1")
             }
             Self::Usb { .. } => None,
         }
