@@ -8,8 +8,9 @@ pub const TRAILER: usize = 8;
 const MAX_BLOCK: usize = 262_144;
 /// O motor conta em 1/1200 de polegada.
 const STEPS_PER_INCH: usize = 1200;
-/// Distância da origem do carro até o topo do vidro.
-const STEPS_TO_GLASS: usize = 63;
+/// Byte de `1E 41` que diz a unidade do ganho na tabela de correção.
+const GAIN_UNIT: usize = 15;
+const COARSE_GAIN: u8 = 0x74;
 const FIRST_PIXEL: usize = 193;
 
 /// Um modo de leitura gravado: o roteiro e os números que só valem para ele.
@@ -25,6 +26,8 @@ pub struct Source {
     pub width: usize,
     /// Modo do motor durante a imagem.
     motor: u8,
+    /// Passos da origem do carro até o topo do vidro.
+    steps_to_glass: usize,
     /// Dois campos de significado desconhecido em `1E 57`.
     register: [usize; 2],
     /// Bytes 8 a 17 de `1E 41`.
@@ -38,7 +41,30 @@ pub static GRAY_300: Source = Source {
     lpi: 1200,
     width: 2592,
     motor: 0x0B,
+    steps_to_glass: 63,
     register: [2048, 1128],
+    window: [1, 1, 1, 0x80, 0x80, 1, 0, 0x64, 0, 0xA0],
+};
+pub static GRAY_600: Source = Source {
+    recipe: include_str!("../recipes/cinza600.txt"),
+    mode: ColorMode::Gray,
+    dpi: 600,
+    lpi: 600,
+    width: 5184,
+    motor: 0x0A,
+    steps_to_glass: 63,
+    register: [2048, 1076],
+    window: [1, 1, 2, 0x80, 0x80, 1, 0, 0x64, 0, 0xA0],
+};
+pub static GRAY_1200: Source = Source {
+    recipe: include_str!("../recipes/cinza1200.txt"),
+    mode: ColorMode::Gray,
+    dpi: 1200,
+    lpi: 1200,
+    width: 10_368,
+    motor: 0x06,
+    steps_to_glass: 172,
+    register: [2048, 1050],
     window: [1, 1, 1, 0x80, 0x80, 1, 0, 0x64, 0, 0xA0],
 };
 pub static COLOR_300: Source = Source {
@@ -48,6 +74,7 @@ pub static COLOR_300: Source = Source {
     lpi: 400,
     width: 2592,
     motor: 0x0B,
+    steps_to_glass: 63,
     register: [2067, 1058],
     window: [1, 1, 3, 0x80, 0x80, 0, 0, 0x64, 0, 0xA0],
 };
@@ -58,8 +85,31 @@ pub static COLOR_600: Source = Source {
     lpi: 600,
     width: 5184,
     motor: 0x08,
+    steps_to_glass: 63,
     register: [2067, 1040],
     window: [1, 1, 2, 0x80, 0x80, 0, 0, 0x64, 0, 0xA0],
+};
+pub static COLOR_1200: Source = Source {
+    recipe: include_str!("../recipes/cor1200.txt"),
+    mode: ColorMode::Color,
+    dpi: 1200,
+    lpi: 1200,
+    width: 10_368,
+    motor: 0x05,
+    steps_to_glass: 172,
+    register: [2067, 1032],
+    window: [1, 1, 1, 0x80, 0x80, 0, 0, 0x64, 0, 0xA0],
+};
+pub static COLOR_2400: Source = Source {
+    recipe: include_str!("../recipes/cor2400.txt"),
+    mode: ColorMode::Color,
+    dpi: 2400,
+    lpi: 2400,
+    width: 20_736,
+    motor: 0x03,
+    steps_to_glass: 172,
+    register: [2067, 1028],
+    window: [1, 2, 1, 0x80, 0x80, 0, 0, 0x64, 0, 0xA0],
 };
 
 impl Source {
@@ -68,9 +118,13 @@ impl Source {
         match (dpi, mode) {
             (75 | 150 | 300, ColorMode::Gray) => Some(&GRAY_300),
             (75 | 150 | 300, ColorMode::Color) => Some(&COLOR_300),
-            // TODO(protocol-capture): cinza a 600 dpi não foi gravado. O driver
+            (600, ColorMode::Gray) => Some(&GRAY_600),
+            (600, ColorMode::Color) => Some(&COLOR_600),
+            (1200, ColorMode::Gray) => Some(&GRAY_1200),
+            (1200, ColorMode::Color) => Some(&COLOR_1200),
+            // TODO(protocol-capture): cinza a 2400 dpi não foi gravado. O driver
             // lê em cor e converte no computador.
-            (600, _) => Some(&COLOR_600),
+            (2400, _) => Some(&COLOR_2400),
             _ => None,
         }
     }
@@ -78,8 +132,8 @@ impl Source {
 
 /// Área pedida, traduzida para linhas e passos do scanner.
 ///
-/// As contas reproduzem as cinco gravações, com topo em 0 e 100 mm e altura de
-/// 10 a 115 mm. Alturas maiores são extrapolação, limitada ao vidro.
+/// As contas reproduzem as gravações, com topo em 0, 50 e 100 mm e altura de 5 a
+/// 290 mm. Alturas maiores são extrapolação, limitada ao vidro.
 #[derive(Debug, Clone, Copy)]
 pub struct ScanPlan {
     pub source: &'static Source,
@@ -103,12 +157,20 @@ impl ScanPlan {
         } = settings.area;
         let size = settings.image_size();
         let lpi = source.lpi;
-        let glass = floor_units(MAX_HEIGHT_MM, lpi);
-        let top_line = floor_units(top.min(bottom).clamp(0.0, MAX_HEIGHT_MM), lpi).min(glass - 1);
+        // A 2400 dpi, cada passo do motor são duas linhas: a área começa e termina
+        // em um passo inteiro.
+        let step = lpi.div_ceil(STEPS_PER_INCH);
+        let whole = |lines: usize| lines - lines % step;
+        let glass = whole(floor_units(MAX_HEIGHT_MM, lpi));
+        let top_line =
+            whole(floor_units(top.min(bottom).clamp(0.0, MAX_HEIGHT_MM), lpi)).min(glass - step);
         let plan = Self {
             source,
             top_line,
-            lines: (size.height * lpi).div_ceil(dpi).min(glass - top_line),
+            lines: (size.height * lpi)
+                .div_ceil(dpi)
+                .next_multiple_of(step)
+                .min(glass - top_line),
         };
         let left = floor_units(left.min(right).clamp(0.0, MAX_WIDTH_MM), source.dpi);
         Ok((plan, Assembler::new(source, settings.mode, dpi, left, size)))
@@ -135,10 +197,12 @@ impl ScanPlan {
             .map(move |start| block.min(total - start) * line + TRAILER)
     }
 
-    /// Bytes de um valor que depende só da área. `None` para os da calibração.
-    pub fn fill(&self, slot: Slot) -> Option<Vec<u8>> {
+    /// Bytes de um valor que depende da área. `None` para os da calibração.
+    ///
+    /// `coarse` é a unidade de ganho que a calibração escolheu.
+    pub fn fill(&self, slot: Slot, coarse: bool) -> Option<Vec<u8>> {
         let source = self.source;
-        let steps = STEPS_PER_INCH / source.lpi;
+        let steps = |lines: usize| lines * STEPS_PER_INCH / source.lpi;
         let mut bytes = Vec::new();
         match slot {
             Slot::Register => {
@@ -157,11 +221,11 @@ impl ScanPlan {
             }
             Slot::MoveToTop => {
                 bytes.extend([0x00, 0x10]);
-                bytes.extend(le32(STEPS_TO_GLASS + self.top_line * steps));
+                bytes.extend(le32(source.steps_to_glass + steps(self.top_line)));
             }
             Slot::Advance => {
                 bytes.extend([source.motor, 0x00]);
-                bytes.extend(le32(self.lines * steps));
+                bytes.extend(le32(steps(self.lines)));
             }
             Slot::Window => {
                 bytes.extend(&le32(FIRST_PIXEL)[..2]);
@@ -169,6 +233,9 @@ impl ScanPlan {
                 bytes.extend(le32(self.lines));
                 bytes.extend(source.window);
                 bytes.extend(le32(self.lines_per_block()));
+                if coarse {
+                    bytes[GAIN_UNIT] = COARSE_GAIN;
+                }
             }
             Slot::Levels | Slot::Table => return None,
         }
@@ -210,7 +277,7 @@ mod tests {
     }
 
     fn hex(plan: &ScanPlan, slot: Slot) -> String {
-        let bytes = plan.fill(slot).unwrap();
+        let bytes = plan.fill(slot, false).unwrap();
         bytes.iter().map(|byte| format!("{byte:02x}")).collect()
     }
 
@@ -241,29 +308,45 @@ mod tests {
         assert_eq!(hex(&plan, Slot::MoveToTop), "0010b1120000");
     }
 
+    /// Valores de `2-cor1200-topo50`, da segunda gravação.
+    #[test]
+    fn top_at_50_mm_in_1200_dpi_matches_the_recording() {
+        let (plan, _) = ScanPlan::new(&settings(ColorMode::Color, 1200, 50.0, 105.0)).unwrap();
+        assert_eq!((plan.top_line, plan.lines), (2362, 2598));
+        assert_eq!(hex(&plan, Slot::MoveToTop), "0010e6090000");
+        assert_eq!(hex(&plan, Slot::Advance), "0500260a0000");
+        assert_eq!(
+            hex(&plan, Slot::Window),
+            "c1004129260a0000010101808000006400a008000000"
+        );
+    }
+
     #[test]
     fn never_leaves_the_glass() {
         for (mode, dpi) in [
             (ColorMode::Color, 75),
             (ColorMode::Gray, 75),
             (ColorMode::Color, 600),
+            (ColorMode::Gray, 1200),
+            (ColorMode::Color, 2400),
         ] {
             for (top, bottom) in [(0.0, 297.2), (297.2, 0.0), (290.0, 900.0), (297.2, 297.2)] {
                 let (plan, _) = ScanPlan::new(&settings(mode, dpi, top, bottom)).unwrap();
-                let steps = STEPS_PER_INCH / plan.source.lpi;
                 assert!(plan.lines > 0);
                 // 297,2 mm são 14.040 passos.
-                assert!((plan.top_line + plan.lines) * steps <= 14_040);
+                let end = (plan.top_line + plan.lines) * STEPS_PER_INCH;
+                assert!(end <= 14_040 * plan.source.lpi);
+                assert_eq!(end % plan.source.lpi, 0, "passo quebrado");
             }
         }
     }
 
     #[test]
     fn refuses_a_resolution_without_a_recording() {
-        let result = ScanPlan::new(&settings(ColorMode::Gray, 1200, 0.0, 15.0));
+        let result = ScanPlan::new(&settings(ColorMode::Gray, 4800, 0.0, 15.0));
         assert!(matches!(
             result,
-            Err(Error::UnsupportedResolution { dpi: 1200 })
+            Err(Error::UnsupportedResolution { dpi: 4800 })
         ));
     }
 }

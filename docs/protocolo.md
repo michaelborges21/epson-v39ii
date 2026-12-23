@@ -1,6 +1,6 @@
 # Protocolo do cabo
 
-Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. Os roteiros completos de 300 dpi, em cinza e em cor, e de 600 dpi em cor estão em `crates/v39ii-core/recipes`, com o horário de cada comando.
+Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. Os roteiros completos de 300 dpi, em cinza e em cor, e os de 600, 1200 e 2400 dpi estão em `crates/v39ii-core/recipes`, com o horário de cada comando.
 
 - **[C]** comprovado: está na gravação.
 - **[D]** deduzido: a conta fecha com a gravação, mas a interpretação é nossa.
@@ -68,11 +68,15 @@ No roteiro, `<~` marca as respostas que podem variar: o contador (`1E E4` com `0
 
 ## Valores por modo
 
-| | 300 cor | 300 cinza | 600 cor | |
-|---|---|---|---|---|
-| Pixels crus por linha | 2592 | 2592 | 5184 | [C] |
-| Linhas por polegada | 400 | 1200 | 600 | [C] |
-| Linhas por bloco | 33 | 101 | 16 | [C] |
+Tudo nesta tabela é [C], menos o cinza a 2400 dpi, que não foi gravado: o driver lê em cor e converte no computador.
+
+| | 300 cor | 300 cinza | 600 cor | 600 cinza | 1200 cor | 1200 cinza | 2400 cor |
+|---|---|---|---|---|---|---|---|
+| Pixels crus por linha | 2592 | 2592 | 5184 | 5184 | 10368 | 10368 | 20736 |
+| Linhas por polegada | 400 | 1200 | 600 | 600 | 1200 | 1200 | 2400 |
+| Linhas por bloco | 33 | 101 | 16 | 50 | 8 | 25 | 4 |
+| Modo do motor na imagem | `0B` | `0B` | `08` | `0A` | `05` | `06` | `03` |
+| Passos até o vidro | 63 | 63 | 63 | 63 | 172 | 172 | 172 |
 
 - Linhas por bloco = parte inteira de `262144 / bytes por linha`. Cada bloco termina com 8 bytes de significado desconhecido. [D]
 - Passos durante a imagem = linhas x 1200 / linhas por polegada. Conferido com 15 e 115 mm de altura. [D]
@@ -91,13 +95,17 @@ As cores são lidas uma depois da outra, com o carro em movimento, e saem desenc
 
 Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa aberta, aparecem listras verticais fracas a cada 3,56 pixels (0,3 mm). Elas não dependem do nível escuro nem de pixel par ou ímpar. O mais provável é que venham da fileira de lentes do sensor, fora de foco. [D]
 
-## 600 dpi
+## Acima de 300 dpi
 
-- **Linha:** as metades têm 2592 pixels, a direita chega girada em 432 e a imagem começa no pixel 32. [D] Prova do giro: montadas assim, as tabelas de correção de 300 e de 600 dpi coincidem pixel a pixel, com correlação de 0,995 nas três cores; com qualquer outro giro, fica abaixo de 0,93.
-- **Fim da varredura:** a gravação parou um bloco antes do fim. O driver encerra com `1B 40`, como nas quatro digitalizações de 300 dpi. [D]
-- **Cinza:** não foi gravado. O driver lê em cor, com os comandos gravados, e converte no computador com os pesos 0,299, 0,587 e 0,114.
-- **Área:** só 10 mm a partir do topo foram gravados. Altura e topo maiores usam as contas acima, que valeram em 300 dpi. [D]
-- **Ainda sem teste no scanner real.** A página em cor tem 107 MB.
+- **Linha:** é a de 300 dpi ampliada. A 600, 1200 e 2400 dpi, a metade direita chega girada em 432, 864 e 1728 pixels, e a imagem começa no pixel 32, 64 e 128. [D] Prova: montadas assim, as tabelas de correção coincidem com a de 300 dpi, com correlação de 0,994 ou mais em todos os modos.
+- **Conferido no scanner real a 600 dpi, em cor:** a faixa de 15 mm coincide com a imagem de 300 dpi com erro de 0,02 pixel, e as cores ficam alinhadas com erro de até 0,04 pixel.
+- **2400 dpi:** cada passo do motor são duas linhas, então o driver arredonda a área para um número par de linhas. [D]
+- **Ritmo:** cerca de 4,5 MB/s em todas essas resoluções. A página inteira em cor leva perto de 25 s a 600 dpi, 1,5 min a 1200 e 6,5 min a 2400. [D]
+- **4800 dpi:** o Epson Scan 2 recusou antes de mandar qualquer comando de digitalização. Ele só fez a identificação e encerrou com `1B 40`. O `scanimage` mostrou "Document feeder out of documents", que não explica a causa. O pedido tinha 210 mm de largura, ou 39.685 pixels. Sem gravação, o driver não oferece 4800 dpi.
+
+## Cancelar
+
+No cancelamento gravado, o Epson Scan 2 não mandou nenhum comando próprio: leu os 139 blocos da página até o fim e encerrou com `1B 40`. O nosso driver faz o mesmo. Se existe um comando para parar o carro no meio, essa gravação não o mostra. [C]
 
 ## Calibração [D]
 
@@ -110,11 +118,14 @@ preto = [escuro[0::2].min(), escuro[1::2].min()]   # um nível por metade do sen
 baixo = (escuro - preto_da_metade) // 16
 luz   = branco - escuro
 ref   = luz.min()                                  # um nível por cor
-alto  = (luz - ref) // 64
+unidade = 128 if (luz - ref).max() >= 256 * 64 else 64   # a mesma para as três cores
+alto  = (luz - ref) // unidade
 tabela = alto * 256 + baixo                        # u16, enviada com 1E 84
 ```
 
 O `1E 42` da imagem leva `ref` das três cores e depois os dois níveis de preto, repetidos para cada cor.
+
+O byte 15 de `1E 41` da imagem informa a unidade: `64` para 64 e `74` para 128. Isso explica as onze tabelas gravadas: nas duas com `74` (1200 e 2400 dpi em cor), o maior `alto` é 128, exatamente onde 256 deixaria de caber; nas outras, vai de 244 a 255.
 
 O que sustenta a conta:
 
@@ -133,4 +144,5 @@ O que não fecha:
 ## O que falta
 
 - **Página inteira:** as contas acima vêm de gravações até 216 mm do topo. A extrapolação até 297 mm funcionou no scanner real.
-- **Cancelar, erros, 1200 a 4800 dpi e cinza a 600:** ainda sem captura. A segunda rodada de gravação cobre tudo, menos os erros. Sem o comando de cancelar, o driver lê o resto da página e descarta. No scanner real isso funcionou pelo simple-scan, e a varredura seguinte saiu completa.
+- **Teste no scanner real de 1200 e 2400 dpi e do cinza a 600 e 1200.**
+- **Erros, 4800 dpi e cinza a 2400:** ainda sem captura.

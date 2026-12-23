@@ -22,6 +22,8 @@ pub struct Calibration {
     white: Vec<u8>,
     levels: [u16; 5],
     table: Vec<u8>,
+    /// Ganho contado de 128 em 128, e não de 64 em 64.
+    coarse: bool,
 }
 
 impl Calibration {
@@ -33,7 +35,13 @@ impl Calibration {
             white: Vec::new(),
             levels: [0; 5],
             table: Vec::new(),
+            coarse: false,
         }
+    }
+
+    /// A unidade de ganho da tabela, que o scanner precisa saber.
+    pub fn coarse(&self) -> bool {
+        self.coarse
     }
 
     pub fn add_dark(&mut self, block: &[u8]) {
@@ -93,8 +101,7 @@ impl Calibration {
         if lines.is_empty() {
             return Err(Error::Calibration("faltou a leitura branca"));
         }
-        let mut table = Vec::with_capacity(self.width * self.planes * 2);
-        let mut clipped = 0;
+        let mut planes = Vec::new();
         for plane in 0..self.planes {
             let light: Vec<f64> = (0..self.width)
                 .map(|x| brighter_half(column(&lines, plane * self.width + x)) - dark[x])
@@ -105,8 +112,21 @@ impl Calibration {
                 return Err(Error::Calibration("a luz do sensor está fora do esperado"));
             }
             self.levels[plane] = to_u16(reference);
+            planes.push((light, reference));
+        }
+        // O ganho tem 8 bits. Se algum pixel não couber, todos passam à unidade
+        // maior, como nas gravações de 1200 e 2400 dpi em cor.
+        let highest = planes
+            .iter()
+            .flat_map(|(light, reference)| light.iter().map(move |value| value - reference))
+            .fold(0.0, f64::max);
+        self.coarse = highest >= 256.0 * 64.0;
+        let unit = if self.coarse { 128.0 } else { 64.0 };
+        let mut table = Vec::with_capacity(self.width * self.planes * 2);
+        let mut clipped = 0;
+        for (light, reference) in &planes {
             for x in 0..self.width {
-                let gain = (light[x] - reference) / 64.0;
+                let gain = (light[x] - reference) / unit;
                 let zero = (dark[x] - blacks[x % 2]) / 16.0;
                 clipped += usize::from(gain >= 256.0 || zero >= 256.0);
                 // Em `as u8`, o que passa de 255 fica em 255.
@@ -118,7 +138,11 @@ impl Calibration {
             self.levels[1] = self.levels[0];
             self.levels[2] = self.levels[0];
         }
-        debug!(clipped, "pixels fora da faixa da correção");
+        debug!(
+            clipped,
+            coarse = self.coarse,
+            "pixels fora da faixa da correção"
+        );
         self.table = table;
         Ok(())
     }

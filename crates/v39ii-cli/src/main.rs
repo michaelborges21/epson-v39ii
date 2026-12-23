@@ -49,7 +49,7 @@ struct ScanArgs {
     /// Cor ou tons de cinza
     #[arg(long, value_enum, default_value_t = Mode::Color)]
     mode: Mode,
-    /// 75, 150, 300 ou 600
+    /// 75, 150, 300, 600, 1200 ou 2400
     #[arg(long, default_value_t = 300)]
     dpi: u16,
     /// Altura em milímetros, a partir do topo do vidro

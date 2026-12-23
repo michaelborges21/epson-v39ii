@@ -5,7 +5,9 @@ use std::io::Read;
 
 use super::*;
 use crate::image::{luma, tone_curve};
-use crate::plan::{COLOR_300, COLOR_600, GRAY_300, Source};
+use crate::plan::{
+    COLOR_300, COLOR_600, COLOR_1200, COLOR_2400, GRAY_300, GRAY_600, GRAY_1200, Source,
+};
 use crate::{ColorMode, ImageSize, stream};
 
 /// Uma digitalização gravada, com os bytes tirados direto do pcap. É outra fonte
@@ -37,7 +39,7 @@ const COLOR: Recording = Recording {
     table: include_bytes!("../testdata/cor300-topo100-tabela.dat"),
 };
 
-const FINE: Recording = Recording {
+const COLOR_AT_600: Recording = Recording {
     source: &COLOR_600,
     mode: ColorMode::Color,
     top_line: 0,
@@ -45,10 +47,42 @@ const FINE: Recording = Recording {
     wire: include_str!("../testdata/cor600-cabo.txt"),
     table: include_bytes!("../testdata/cor600-tabela.dat"),
 };
-/// Cinza a 600 dpi: os mesmos comandos, com a cor convertida no computador.
-const FINE_GRAY: Recording = Recording {
+const GRAY_AT_600: Recording = Recording {
+    source: &GRAY_600,
     mode: ColorMode::Gray,
-    ..FINE
+    top_line: 0,
+    lines: 118,
+    wire: include_str!("../testdata/cinza600-cabo.txt"),
+    table: include_bytes!("../testdata/cinza600-tabela.dat"),
+};
+const COLOR_AT_1200: Recording = Recording {
+    source: &COLOR_1200,
+    mode: ColorMode::Color,
+    top_line: 0,
+    lines: 236,
+    wire: include_str!("../testdata/cor1200-cabo.txt"),
+    table: include_bytes!("../testdata/cor1200-tabela.dat"),
+};
+const GRAY_AT_1200: Recording = Recording {
+    source: &GRAY_1200,
+    mode: ColorMode::Gray,
+    top_line: 0,
+    lines: 236,
+    wire: include_str!("../testdata/cinza1200-cabo.txt"),
+    table: include_bytes!("../testdata/cinza1200-tabela.dat"),
+};
+const COLOR_AT_2400: Recording = Recording {
+    source: &COLOR_2400,
+    mode: ColorMode::Color,
+    top_line: 0,
+    lines: 472,
+    wire: include_str!("../testdata/cor2400-cabo.txt"),
+    table: include_bytes!("../testdata/cor2400-tabela.dat"),
+};
+/// Cinza a 2400 dpi: os mesmos comandos, com a cor convertida no computador.
+const GRAY_AT_2400: Recording = Recording {
+    mode: ColorMode::Gray,
+    ..COLOR_AT_2400
 };
 
 #[derive(Debug, Clone)]
@@ -185,9 +219,18 @@ impl Recording {
         let dark: Vec<u16> = (0..width)
             .map(|x| levels[3 + x % 2] + u16::from(self.table[2 * x]) * 16)
             .collect();
+        // A unidade do ganho está nos parâmetros da imagem, o último `1e41`.
+        let windows = self.wire.lines().collect::<Vec<_>>();
+        let window = windows
+            .windows(3)
+            .filter(|lines| lines[0] == "> 1e41")
+            .map(|lines| hex(&lines[2][2..]))
+            .next_back()
+            .unwrap();
+        let unit = if window[15] == 0x74 { 128 } else { 64 };
         let white = (0..width * planes).map(|i| {
             let gain = u16::from(self.table[2 * i + 1]);
-            dark[i % width] + levels[i / width] + gain * 64
+            dark[i % width] + levels[i / width] + gain * unit
         });
         let as_block = |line: Vec<u16>| {
             line.into_iter()
@@ -197,32 +240,25 @@ impl Recording {
         let white = as_block(white.collect());
         let dark = as_block(dark.repeat(planes));
 
-        // A leitura escura vem antes do segundo `1e42` com valores; a branca é a
-        // penúltima do sensor.
-        let sensor: Vec<usize> = self
-            .wire
-            .lines()
-            .enumerate()
-            .filter(|(_, line)| *line == "> 1e47")
-            .map(|(index, _)| index)
-            .collect();
-        let (image_at, white_at) = (sensor[sensor.len() - 1], sensor[sensor.len() - 2]);
-        let dark_at = sensor[sensor.len() - 5];
-
+        // Os parâmetros de cada leitura dizem para que ela serve.
+        let mut last_window: Vec<u8> = Vec::new();
         let mut raw_line = 0;
-        let mut command = 0;
         let mut script = Vec::new();
-        for (index, line) in self.wire.lines().enumerate() {
+        for line in self.wire.lines() {
             let Some((direction, content)) = line.split_once(' ').filter(|p| p.0 != "#") else {
                 continue;
             };
             if direction == ">" {
-                command = index;
-                script.push(Wire::Host(if content == "tabela" {
+                let bytes = if content == "tabela" {
                     self.table.to_vec()
                 } else {
                     hex(content)
-                }));
+                };
+                // Só os parâmetros de `1e41` têm 22 bytes.
+                if bytes.len() == 22 {
+                    last_window.clone_from(&bytes);
+                }
+                script.push(Wire::Host(bytes));
                 continue;
             }
             let Some(len) = content.strip_prefix("len ") else {
@@ -231,14 +267,20 @@ impl Recording {
             };
             let len: usize = len.parse().unwrap();
             let mut block = Vec::with_capacity(len);
-            if command == image_at {
+            if last_window.get(11..13) == Some(&[0x80, 0x80]) {
                 while block.len() + 8 < len {
                     block.extend((0..planes).flat_map(|plane| self.scrambled(plane, raw_line)));
                     raw_line += 1;
                 }
                 block.extend([0xEE; 8]);
-            } else if command == white_at || command == dark_at {
-                let line = if command == white_at { &white } else { &dark };
+            } else if len > 60_000 && last_window.get(16..18) == Some(&[0x80, 0x80])
+                || len > 60_000 && last_window[4] > 4 && last_window[11] == 0
+            {
+                let line = if last_window[17] == 0x80 {
+                    &white
+                } else {
+                    &dark
+                };
                 block = line.repeat((len - 8) / line.len());
                 block.extend([0xEE; 8]);
             }
@@ -254,7 +296,9 @@ impl Recording {
         let row = raw_line * self.source.dpi / self.source.lpi;
         let (half, rotation, margin): (usize, usize, usize) = match self.source.dpi {
             300 => (1296, 216, 16),
-            _ => (2592, 432, 32),
+            600 => (2592, 432, 32),
+            1200 => (5184, 864, 64),
+            _ => (10_368, 1728, 128),
         };
         (0..half)
             .flat_map(|i| {
@@ -306,14 +350,51 @@ fn check_image(recording: &Recording, image: &[u8]) {
     }
 }
 
+fn replays_byte_by_byte(recording: &Recording) {
+    let mut protocol = protocol(recording.script());
+    let image = scan(&mut protocol, recording).unwrap();
+    assert!(protocol.transport.script.is_empty(), "sobrou gravação");
+    check_image(recording, &image);
+}
+
 #[test]
-fn replays_the_recorded_scans_byte_by_byte() {
-    for recording in [GRAY, COLOR, FINE, FINE_GRAY] {
-        let mut protocol = protocol(recording.script());
-        let image = scan(&mut protocol, &recording).unwrap();
-        assert!(protocol.transport.script.is_empty(), "sobrou gravação");
-        check_image(&recording, &image);
-    }
+fn replays_gray_300() {
+    replays_byte_by_byte(&GRAY);
+}
+
+#[test]
+fn replays_color_300() {
+    replays_byte_by_byte(&COLOR);
+}
+
+#[test]
+fn replays_gray_600() {
+    replays_byte_by_byte(&GRAY_AT_600);
+}
+
+#[test]
+fn replays_color_600() {
+    replays_byte_by_byte(&COLOR_AT_600);
+}
+
+#[test]
+fn replays_gray_1200() {
+    replays_byte_by_byte(&GRAY_AT_1200);
+}
+
+#[test]
+fn replays_color_1200() {
+    replays_byte_by_byte(&COLOR_AT_1200);
+}
+
+#[test]
+fn replays_color_2400() {
+    replays_byte_by_byte(&COLOR_AT_2400);
+}
+
+#[test]
+fn replays_gray_2400_from_color() {
+    replays_byte_by_byte(&GRAY_AT_2400);
 }
 
 /// Troca as respostas iguais a `recorded` por `new`.
@@ -441,6 +522,7 @@ fn the_stream_delivers_the_image_and_a_cancel_still_parks_the_scanner() {
             COLOR.plan(),
             COLOR.assembler(),
             size.bytes_per_line * size.height,
+            stream::MAX_PENDING,
         );
         let mut stream = stream.wait_image().unwrap();
         let mut image = Vec::new();
@@ -456,6 +538,35 @@ fn the_stream_delivers_the_image_and_a_cancel_still_parks_the_scanner() {
     }
 }
 
+/// Um programa que para de ler perde a imagem, mas não prende o scanner no meio.
+#[test]
+fn a_stalled_reader_gets_an_error_and_the_scanner_parks() {
+    let parked = std::sync::Arc::default();
+    let Protocol { transport, timing } = protocol(COLOR.script());
+    let size = COLOR.size();
+    let (stream, worker) = stream::start(
+        Protocol {
+            transport: Tracked(transport, std::sync::Arc::clone(&parked)),
+            timing,
+        },
+        fake_firmware(),
+        COLOR.plan(),
+        COLOR.assembler(),
+        size.bytes_per_line * size.height,
+        1_000_000,
+    );
+    worker.join().unwrap();
+    assert!(parked.load(std::sync::atomic::Ordering::SeqCst));
+    let mut image = Vec::new();
+    let error = stream
+        .wait_image()
+        .unwrap()
+        .read_to_end(&mut image)
+        .unwrap_err();
+    assert!(error.to_string().contains("demorou"), "{error}");
+    assert!(image.len() <= 1_000_000);
+}
+
 #[test]
 fn a_failure_in_the_middle_reaches_the_reader() {
     let mut script = GRAY.script();
@@ -468,6 +579,7 @@ fn a_failure_in_the_middle_reaches_the_reader() {
         GRAY.plan(),
         GRAY.assembler(),
         GRAY.size().bytes_per_line * GRAY.size().height,
+        stream::MAX_PENDING,
     );
     let result = stream.wait_image().unwrap().read_to_end(&mut Vec::new());
     assert!(result.is_err());

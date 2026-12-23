@@ -283,7 +283,7 @@ impl<T: Transport> Protocol<T> {
 }
 
 fn fill(slot: Slot, plan: &ScanPlan, calibration: &mut Calibration) -> Result<Vec<u8>, Error> {
-    if let Some(bytes) = plan.fill(slot) {
+    if let Some(bytes) = plan.fill(slot, calibration.coarse()) {
         return Ok(bytes);
     }
     calibration

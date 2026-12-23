@@ -1,4 +1,6 @@
 use std::io::{self, Read};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::thread::{self, JoinHandle};
 
@@ -10,6 +12,13 @@ use crate::image::Assembler;
 use crate::plan::ScanPlan;
 use crate::protocol::{Event, Protocol};
 use crate::transport::Transport;
+
+/// Quanto da imagem pode esperar na memória. A página em cor ocupa 108 MB em
+/// 600 dpi e 1,7 GB em 2400.
+///
+/// Se o programa parar de ler e o limite estourar, a imagem é perdida, mas o
+/// scanner segue até o fim. Fazê-lo esperar no meio nunca foi gravado.
+pub const MAX_PENDING: usize = 256 * 1024 * 1024;
 
 enum Message {
     ImageStarted,
@@ -25,6 +34,8 @@ pub struct ImageStream {
     consumed: usize,
     /// Bytes que ainda faltam para completar a imagem.
     missing: usize,
+    /// Bytes enviados pela thread do scanner e ainda não recebidos.
+    pending: Arc<AtomicUsize>,
 }
 
 /// Roda a varredura em outra thread, que vai até o fim mesmo que ninguém leia.
@@ -34,18 +45,29 @@ pub fn start<T: Transport + Send + 'static>(
     plan: ScanPlan,
     mut assembler: Assembler,
     total: usize,
+    limit: usize,
 ) -> (ImageStream, JoinHandle<()>) {
-    // Sem limite de tamanho: se o programa parar de ler, a página em cor ocupa até
-    // 27 MB em 300 dpi e 108 MB em 600. Um limite faria o scanner esperar no meio
-    // da imagem, e a gravação não mostra como ele reage. Resolva antes de 1200 dpi.
     let (sender, receiver) = channel();
+    let pending = Arc::new(AtomicUsize::new(0));
+    let queued = Arc::clone(&pending);
     let worker = thread::spawn(move || {
+        let mut abandoned = false;
         let result = protocol.start(&firmware).and_then(|_| {
             protocol.scan(&plan, &mut assembler, |event| {
                 let message = match event {
+                    _ if abandoned => return,
                     Event::Reading(_) => return,
                     Event::ImageStarted => Message::ImageStarted,
-                    Event::Rows(rows) => Message::Rows(rows.to_vec()),
+                    Event::Rows(rows) => {
+                        let waiting = queued.fetch_add(rows.len(), Ordering::Relaxed);
+                        if waiting + rows.len() > limit {
+                            warn!("o programa parou de ler; o resto da imagem será descartado");
+                            abandoned = true;
+                            let _ = sender.send(Err(Error::SlowReader));
+                            return;
+                        }
+                        Message::Rows(rows.to_vec())
+                    }
                 };
                 // Falha quando a leitura foi descartada: é o cancelamento.
                 let _ = sender.send(Ok(message));
@@ -61,6 +83,7 @@ pub fn start<T: Transport + Send + 'static>(
         current: Vec::new(),
         consumed: 0,
         missing: total,
+        pending,
     };
     (stream, worker)
 }
@@ -84,6 +107,7 @@ impl Read for ImageStream {
         while self.consumed == self.current.len() {
             match self.receiver.recv() {
                 Ok(Ok(Message::Rows(rows))) => {
+                    self.pending.fetch_sub(rows.len(), Ordering::Relaxed);
                     self.current = rows;
                     self.consumed = 0;
                 }

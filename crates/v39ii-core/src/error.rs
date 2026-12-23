@@ -83,6 +83,10 @@ pub enum Error {
     #[error("a varredura parou antes do fim")]
     Interrupted,
 
+    /// O programa parou de receber a imagem e ela encheu a memória reservada.
+    #[error("o programa demorou demais para receber a imagem")]
+    SlowReader,
+
     /// O scanner não respondeu no limite.
     #[error("tempo esgotado ao {action}")]
     Timeout {
@@ -137,7 +141,11 @@ impl Error {
             Self::UnexpectedLayout(_) => {
                 Some("rode `lsusb -v -d 04b8:013f` e compare com o README")
             }
-            Self::UnsupportedResolution { .. } => Some("use 75, 150, 300 ou 600 dpi"),
+            Self::UnsupportedResolution { .. } => Some("use 75, 150, 300, 600, 1200 ou 2400 dpi"),
+            Self::SlowReader => Some(
+                "digitalize uma área menor ou use uma resolução mais baixa; \
+                 o scanner termina a página antes de aceitar outra",
+            ),
             Self::FirmwareNotFound => {
                 Some("copie-o para ~/v39ii-firmware; no v39ii-cli, --firmware aceita outro caminho")
             }

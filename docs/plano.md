@@ -6,10 +6,10 @@ Avance um marco por vez, com o aval do dono do projeto. O estado atual está no 
 
 - Cor e cinza em 8 bits, a 300, 600 e 1200 dpi.
 - 75 e 150 dpi por redução no computador.
-- 600 dpi só foi gravado em cor, e 1200 dpi ainda não foi gravado. Os dois ficam para depois de 300 dpi funcionar.
-- 2400 e 4800 dpi, interface gráfica e botões ficam para depois.
+- 2400 dpi também entrou, depois da segunda gravação.
+- 4800 dpi, interface gráfica e botões ficam para depois.
 
-Supõe-se que o scanner aceite 300, 600 e 1200 dpi pelo cabo. Falta confirmar na captura.
+As capturas confirmaram 300, 600, 1200 e 2400 dpi pelo cabo.
 
 ## Marcos
 

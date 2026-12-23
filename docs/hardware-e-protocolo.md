@@ -45,14 +45,12 @@ O scanner precisa receber o firmware a cada ligação, como a gravação mostrou
 
 ## O que falta descobrir
 
-A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em cinza, 300 dpi com o topo em 10 cm e 600 dpi em cor. Falta uma segunda rodada, com 1200 a 4800 dpi e cancelamento. Os botões ficam para um teste à parte.
+A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em cinza, 300 dpi com o topo em 10 cm e 600 dpi em cor. A segunda cobre 1200 e 2400 dpi, cinza a 600 e 1200 e o cancelamento. Os botões ficam para um teste à parte.
 
 | Lacuna | Captura necessária |
 |---|---|
 | Resposta de erro do scanner | Ainda não vista em nenhuma captura |
-| Calibração em cor e a 600 dpi | Nenhuma: basta o driver salvar as leituras desses modos |
-| Parâmetros por resolução | A mesma área a 1200, 2400 e 4800 dpi, e cinza a 600 |
-| Cancelamento | Cancelar no meio de uma varredura a 600 dpi |
+| 4800 dpi | O Epson Scan 2 recusou 210 mm de largura. Tentar uma área mais estreita |
 | Botões (fase 2) | Driver da Epson no Windows, ou teste direto depois de conhecer o protocolo |
 
 ## Pista ainda não autorizada

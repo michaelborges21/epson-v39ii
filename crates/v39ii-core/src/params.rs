@@ -3,7 +3,7 @@ pub const MAX_WIDTH_MM: f64 = 215.9;
 /// Altura máxima do vidro, em milímetros.
 pub const MAX_HEIGHT_MM: f64 = 297.2;
 /// Resoluções oferecidas, em pontos por polegada.
-pub const RESOLUTIONS: [u16; 4] = [75, 150, 300, 600];
+pub const RESOLUTIONS: [u16; 6] = [75, 150, 300, 600, 1200, 2400];
 
 const MM_PER_INCH: f64 = 25.4;
 
