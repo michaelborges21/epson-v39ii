@@ -1,6 +1,6 @@
 # Hardware e protocolo do V39 II
 
-Situação em 2026-12-23. **O protocolo que passa no cabo ainda não foi decifrado.** A primeira captura USB já foi feita e está em análise. O código aberto do Epson Scan 2 identifica o modelo, mas quem conversa com o scanner é o plugin fechado `es2intif`.
+Situação em 2026-12-23. O que já se sabe do protocolo do cabo está em [protocolo.md](protocolo.md). O código aberto do Epson Scan 2 identifica o modelo, mas quem conversa com o scanner é o plugin fechado `es2intif`.
 
 ## USB, confirmado no aparelho real
 
@@ -41,9 +41,7 @@ Fonte: [espelho não oficial da versão 6.7.63.0](https://github.com/mfeldheim/e
 
 ## Firmware
 
-Pelo que se sabe do modelo, o scanner precisa receber o firmware a cada ligação. Não há rotina de envio no código aberto, então o envio deve ocorrer no plugin. O arquivo `esfw0282.bin` vem no pacote oficial da Epson. O dono do scanner o extrai na própria máquina, e ele nunca entra no repositório.
-
-Um [log público de um V39 II real](https://github.com/daniel-tameling/HowToEpsonV39IILinux) mostra cerca de 8 segundos na primeira identificação. Isso combina com a partida do firmware, mas é inferência.
+O scanner precisa receber o firmware a cada ligação, como a gravação mostrou. O envio está em [protocolo.md](protocolo.md). O arquivo `esfw0282.bin` vem no pacote oficial da Epson. O dono do scanner o extrai na própria máquina, e ele nunca entra no repositório.
 
 ## O que falta descobrir
 
@@ -51,13 +49,9 @@ A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em c
 
 | Lacuna | Captura necessária |
 |---|---|
-| Envio do firmware e sinal de pronto | Da conexão do cabo até o Epson Scan 2 abrir |
-| Como saber que o firmware já está carregado | Segunda abertura, sem desplugar |
-| Formato de comando, resposta e erro | As duas capturas acima |
-| Calibração, blocos de imagem e ordem das cores | Área pequena a 300 dpi, em cor e em cinza |
-| Parâmetros por resolução | A mesma área a 600 e 1200 dpi (2400 e 4800 depois) |
-| Posição e motor | 300 dpi com o topo em 0, 5 e 15 cm |
-| Cache de calibração | Duas varreduras iguais seguidas |
+| Resposta de erro do scanner | Ainda não vista em nenhuma captura |
+| Conta da calibração | Nenhuma: o `v39ii-cli scan` salva as leituras do sensor |
+| Parâmetros por resolução | A mesma área a 1200, 2400 e 4800 dpi, e cinza a 600 |
 | Cancelamento | Cancelar no meio de uma varredura a 600 dpi |
 | Botões (fase 2) | Driver da Epson no Windows, ou teste direto depois de conhecer o protocolo |
 

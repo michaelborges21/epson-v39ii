@@ -29,9 +29,74 @@ pub enum Error {
     #[error("descritores USB inesperados: {0}")]
     UnexpectedLayout(&'static str),
 
-    /// O comando de varredura ainda não foi descoberto.
-    #[error("este driver ainda não sabe digitalizar com o V39 II")]
+    /// O backend SANE ainda não usa o protocolo.
+    #[error("este driver ainda não digitaliza pelo SANE")]
     ProtocolUnknown,
+
+    /// O firmware da Epson não está nos lugares conhecidos.
+    #[error("firmware esfw0282.bin não encontrado")]
+    FirmwareNotFound,
+
+    /// O arquivo de firmware não pôde ser lido.
+    #[error("não foi possível ler {}", path.display())]
+    FirmwareUnreadable {
+        /// Arquivo pedido.
+        path: PathBuf,
+        /// Causa original.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// O arquivo não é o firmware conhecido. Nada foi enviado.
+    #[error("{} não é o firmware esperado (SHA-256 diferente)", path.display())]
+    FirmwareMismatch {
+        /// Arquivo recusado.
+        path: PathBuf,
+    },
+
+    /// O roteiro embutido no driver tem uma linha que ele não entende.
+    #[error("linha {line} do roteiro inválida")]
+    Recipe {
+        /// Linha do arquivo.
+        line: usize,
+    },
+
+    /// O scanner respondeu algo que não está na gravação.
+    #[error("resposta inesperada em {place}: esperado {expected}, recebido {received}")]
+    UnexpectedReply {
+        /// Comando em que aconteceu.
+        place: String,
+        /// O que a gravação mostra.
+        expected: String,
+        /// O que chegou.
+        received: String,
+    },
+
+    /// O scanner não respondeu no limite.
+    #[error("tempo esgotado ao {action}")]
+    Timeout {
+        /// O que estava sendo feito.
+        action: &'static str,
+    },
+
+    /// O scanner aceitou só parte dos bytes.
+    #[error("o scanner aceitou só {sent} de {wanted} bytes")]
+    ShortWrite {
+        /// Bytes aceitos.
+        sent: usize,
+        /// Bytes enviados.
+        wanted: usize,
+    },
+
+    /// Uma transferência USB falhou.
+    #[error("falha USB ao {action}")]
+    Transfer {
+        /// Enviar ou receber.
+        action: &'static str,
+        /// Causa original.
+        #[source]
+        source: nusb::transfer::TransferError,
+    },
 
     /// Outra falha do sistema ou do nusb.
     #[error("falha USB ao {action}")]
@@ -62,9 +127,22 @@ impl Error {
                 Some("rode `lsusb -v -d 04b8:013f` e compare com o README")
             }
             Self::ProtocolUnknown => {
-                Some("para testar o caminho até o programa, use V39II_SIMULATE=1")
+                Some("use `v39ii-cli scan`; para testar o caminho até o programa, V39II_SIMULATE=1")
             }
-            Self::Usb { .. } => None,
+            Self::FirmwareNotFound => {
+                Some("copie-o para ~/v39ii-firmware ou passe o caminho com --firmware")
+            }
+            Self::FirmwareMismatch { .. } => {
+                Some("use o esfw0282.bin do Epson Scan 2 6.7.80.0, sem alterações")
+            }
+            Self::UnexpectedReply { .. }
+            | Self::Timeout { .. }
+            | Self::ShortWrite { .. }
+            | Self::Transfer { .. } => Some(
+                "o driver parou de enviar comandos. Tire o cabo USB, espere 10 segundos e \
+                 reconecte antes de tentar de novo",
+            ),
+            Self::FirmwareUnreadable { .. } | Self::Recipe { .. } | Self::Usb { .. } => None,
         }
     }
 

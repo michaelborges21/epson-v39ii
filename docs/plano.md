@@ -26,17 +26,18 @@ Supõe-se que o scanner aceite 300, 600 e 1200 dpi pelo cabo. Falta confirmar na
 
 ### 3. Firmware e protocolo
 
-Começa pelas capturas (`docs/captura-usb.md`), já iniciadas. O código vem depois da análise. O `v39ii.conf`, com o caminho do firmware, também entra aqui.
+O código repete a gravação de 300 dpi em cinza e salva as leituras do sensor que ela não guardou. O `v39ii.conf`, com o caminho do firmware, passou para o marco 4, junto com o SANE.
 
-- `docs/protocolo.md`, a criar, descreve cada mensagem e indica o quadro da captura que a comprova.
+- `docs/protocolo.md` descreve as mensagens. O roteiro em `crates/v39ii-core/recipes` traz cada uma, com o horário na gravação.
 - O replay da captura passa nos testes, sem hardware. Os dados de teste não levam firmware nem número de série.
-- `v39ii-cli firmware`, a criar, leva o scanner recém-ligado ao estado pronto cinco vezes seguidas.
+- `v39ii-cli firmware` leva o scanner recém-ligado ao estado pronto cinco vezes seguidas.
+- `v39ii-cli scan` salva um PNG reconhecível da faixa de 15 mm no topo do vidro.
 
 **Portão:** se a captura não explicar o protocolo, pare e leve a escolha ao dono: ampliar a captura, chamar o `es2intif` como processo externo (mantém uma dependência fechada) ou encerrar.
 
 ### 4. Primeira varredura
 
-- `v39ii-cli scan`, a criar, salva um PNG de 300 dpi em cor e outro em cinza, com dimensões e cores certas.
+- `v39ii-cli scan` salva uma página inteira em PNG, a 300 dpi, em cor e em cinza, com dimensões e cores certas.
 - `scanimage` e simple-scan digitalizam uma página A4 inteira.
 - Cancelar devolve o carro à origem, e a varredura seguinte funciona.
 - As outras resoluções entram depois que 300 dpi estiver estável.
@@ -44,7 +45,7 @@ Começa pelas capturas (`docs/captura-usb.md`), já iniciadas. O código vem dep
 ## Decisões técnicas
 
 - **`nusb` em vez de `rusb`:** não depende da libusb, permite várias transferências na fila e cancela as pendentes.
-- **Transporte atrás de um trait `UsbTransport`**, no marco 3: os testes usam capturas gravadas, e trocar de biblioteca afeta um só arquivo.
+- **Transporte atrás do trait `Transport`**: os testes usam capturas gravadas, e trocar de biblioteca afeta um só arquivo.
 - **Imagem em fluxo de linhas:** um A4 colorido a 4800 dpi tem 6,87 GB. Nunca guarde a página inteira na memória.
 
 ## Regras do SANE para o backend

@@ -5,7 +5,12 @@ use std::path::PathBuf;
 use nusb::{DeviceInfo, MaybeFuture};
 use tracing::debug;
 
-use crate::{DeviceSummary, Error, INTERFACE, Layout, PRODUCT_ID, ScanSettings, VENDOR_ID};
+use crate::protocol::{Protocol, Reading, Timing};
+use crate::transport::UsbTransport;
+use crate::{
+    DeviceSummary, Error, Firmware, GrayImage, INTERFACE, Layout, PRODUCT_ID, ScanSettings,
+    VENDOR_ID,
+};
 
 /// Um V39 II visto no barramento, ainda não aberto.
 #[derive(Clone)]
@@ -107,7 +112,8 @@ impl ScannerInfo {
         Ok(Scanner {
             summary,
             layout,
-            _interface: interface,
+            interface,
+            serial: self.info.serial_number().map(str::to_owned),
         })
     }
 }
@@ -116,7 +122,9 @@ impl ScannerInfo {
 pub struct Scanner {
     summary: DeviceSummary,
     layout: Layout,
-    _interface: nusb::Interface,
+    interface: nusb::Interface,
+    /// Usado só para apagar o número das leituras. Nunca mostre.
+    serial: Option<String>,
 }
 
 impl Scanner {
@@ -132,13 +140,49 @@ impl Scanner {
         &self.layout
     }
 
-    /// Começa uma varredura e devolve os bytes da imagem, linha a linha.
+    /// Envia o firmware, se faltar, e espera o scanner ficar pronto.
+    ///
+    /// Devolve `true` se precisou enviar.
+    ///
+    /// # Errors
+    ///
+    /// Veja [`Error`]. Em qualquer falha, nada mais é enviado.
+    pub fn start_firmware(&self, firmware: &Firmware) -> Result<bool, Error> {
+        self.protocol()?.start(firmware)
+    }
+
+    /// Digitaliza os 15 mm do topo do vidro em cinza, a 300 dpi.
+    ///
+    /// Repete a gravação do Epson Scan 2, com a correção calculada para o
+    /// scanner em que ela foi feita. `on_reading` recebe as leituras cruas.
+    ///
+    /// # Errors
+    ///
+    /// Veja [`Error`]. Em qualquer falha, nada mais é enviado.
+    pub fn scan_gray_strip(
+        &self,
+        firmware: &Firmware,
+        on_reading: impl FnMut(&Reading<'_>),
+    ) -> Result<GrayImage, Error> {
+        let mut protocol = self.protocol()?;
+        protocol.start(firmware)?;
+        protocol.scan_gray_300(on_reading)
+    }
+
+    fn protocol(&self) -> Result<Protocol<UsbTransport>, Error> {
+        Ok(Protocol {
+            transport: UsbTransport::new(&self.interface, &self.layout, self.serial.as_deref())?,
+            timing: Timing::default(),
+        })
+    }
+
+    /// Começa uma varredura para o SANE.
     ///
     /// # Errors
     ///
     /// Sempre [`Error::ProtocolUnknown`]: nada é enviado ao aparelho.
-    // TODO(protocol-capture): envio do firmware, sinal de pronto, parâmetros da
-    // varredura e blocos de imagem. Falta a captura USB do Epson Scan 2.
+    // TODO(protocol-capture): área, cor e resolução livres dependem da nossa
+    // própria calibração. As leituras de `scan_gray_strip` servem para isso.
     pub fn start_scan(&self, _settings: &ScanSettings) -> Result<Box<dyn Read + Send>, Error> {
         Err(Error::ProtocolUnknown)
     }

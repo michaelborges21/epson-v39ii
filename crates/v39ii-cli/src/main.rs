@@ -1,12 +1,14 @@
 //! Diagnóstico do Epson Perfection V39 II pela linha de comando.
 
-use std::io;
+use std::fs::{self, File};
+use std::io::{self, BufWriter};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use tracing_subscriber::EnvFilter;
-use v39ii_core::{Direction, Error, Scanner, ScannerInfo, find_scanners};
+use v39ii_core::{Direction, Error, Firmware, GrayImage, Scanner, ScannerInfo, find_scanners};
 
 /// Diagnóstico do Epson Perfection V39 II
 #[derive(Parser)]
@@ -26,6 +28,24 @@ enum Command {
     List,
     /// Abre o scanner, reserva a interface 0 e mostra os descritores
     Descriptors,
+    /// Envia o firmware da Epson e espera o scanner ficar pronto
+    Firmware {
+        /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
+        #[arg(long)]
+        firmware: Option<PathBuf>,
+    },
+    /// Digitaliza os 15 mm do topo do vidro, em cinza, a 300 dpi
+    Scan {
+        /// Imagem a criar
+        #[arg(short, long, default_value = "primeira-imagem.png")]
+        output: PathBuf,
+        /// Pasta onde guardar as leituras cruas do sensor
+        #[arg(long, default_value = "v39ii-leituras")]
+        readings: PathBuf,
+        /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
+        #[arg(long)]
+        firmware: Option<PathBuf>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -65,7 +85,69 @@ fn run(command: &Command) -> Result<()> {
             print_info(first);
             print_descriptors(&first.open()?)?;
         }
+        Command::Firmware { firmware } => {
+            let firmware = load_firmware(firmware.as_deref())?;
+            if first.open()?.start_firmware(&firmware)? {
+                println!("OK: firmware enviado, scanner pronto");
+            } else {
+                println!("OK: o firmware já estava carregado, scanner pronto");
+            }
+        }
+        Command::Scan {
+            output,
+            readings,
+            firmware,
+        } => {
+            let firmware = load_firmware(firmware.as_deref())?;
+            scan(&first.open()?, &firmware, output, readings)?;
+        }
     }
+    Ok(())
+}
+
+fn load_firmware(path: Option<&Path>) -> Result<Firmware> {
+    let path = path.map_or_else(Firmware::find, |path| Ok(path.to_owned()))?;
+    Ok(Firmware::load(&path)?)
+}
+
+fn scan(scanner: &Scanner, firmware: &Firmware, output: &Path, readings: &Path) -> Result<()> {
+    fs::create_dir_all(readings).with_context(|| format!("ao criar {}", readings.display()))?;
+    println!("Digitalizando. Não tire o cabo nem aperte Ctrl+C.");
+
+    // Um erro de disco não interrompe o scanner no meio: ele é avisado no fim.
+    let mut saved = Ok(());
+    let image = scanner.scan_gray_strip(firmware, |reading| {
+        let [a, b] = reading.opcode;
+        let name = format!("{:03}-{a:02x}{b:02x}-{}.bin", reading.line, reading.block);
+        if saved.is_ok() {
+            saved = fs::write(readings.join(name), reading.data);
+        }
+    })?;
+
+    write_png(output, &image).with_context(|| format!("ao gravar {}", output.display()))?;
+    println!(
+        "OK: {} com {} x {} pixels",
+        output.display(),
+        image.width,
+        image.height
+    );
+    saved.with_context(|| format!("ao gravar as leituras em {}", readings.display()))?;
+    println!("OK: leituras do sensor em {}", readings.display());
+    Ok(())
+}
+
+fn write_png(path: &Path, image: &GrayImage) -> Result<()> {
+    let file = BufWriter::new(File::create(path)?);
+    let mut encoder = png::Encoder::new(
+        file,
+        u32::try_from(image.width)?,
+        u32::try_from(image.height)?,
+    );
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header()?;
+    writer.write_image_data(&image.pixels)?;
+    writer.finish()?;
     Ok(())
 }
 
