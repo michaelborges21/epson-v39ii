@@ -1,5 +1,5 @@
 # Transferências bulk da gravação de 2026-12-23, digitalização 3-cinza300, sem as consultas 1b03.
-# > computador, < scanner. "len N": resposta de N bytes, conteúdo fora do arquivo. "tabela": cinza300-correcao.dat.
+# > computador, < scanner. "len N": resposta de N bytes, conteúdo fora do arquivo. "tabela": cinza300-tabela.dat.
 > 1e84
 < 06
 > 030000fc1f0200010000

@@ -1,14 +1,17 @@
 //! Diagnóstico do Epson Perfection V39 II pela linha de comando.
 
 use std::fs::{self, File};
-use std::io::{self, BufWriter};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use anyhow::{Context, Result};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use tracing_subscriber::EnvFilter;
-use v39ii_core::{Direction, Error, Firmware, GrayImage, Scanner, ScannerInfo, find_scanners};
+use v39ii_core::{
+    Area, ColorMode, Direction, Error, Event, Firmware, MAX_HEIGHT_MM, Reading, ScanSettings,
+    Scanner, ScannerInfo, find_scanners,
+};
 
 /// Diagnóstico do Epson Perfection V39 II
 #[derive(Parser)]
@@ -34,18 +37,36 @@ enum Command {
         #[arg(long)]
         firmware: Option<PathBuf>,
     },
-    /// Digitaliza os 15 mm do topo do vidro, em cinza, a 300 dpi
-    Scan {
-        /// Imagem a criar
-        #[arg(short, long, default_value = "primeira-imagem.png")]
-        output: PathBuf,
-        /// Pasta onde guardar as leituras cruas do sensor
-        #[arg(long, default_value = "v39ii-leituras")]
-        readings: PathBuf,
-        /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
-        #[arg(long)]
-        firmware: Option<PathBuf>,
-    },
+    /// Digitaliza e salva um PNG
+    Scan(ScanArgs),
+}
+
+#[derive(clap::Args)]
+struct ScanArgs {
+    /// Imagem a criar
+    #[arg(short, long, default_value = "digitalizacao.png")]
+    output: PathBuf,
+    /// Cor ou tons de cinza
+    #[arg(long, value_enum, default_value_t = Mode::Color)]
+    mode: Mode,
+    /// 75, 150 ou 300
+    #[arg(long, default_value_t = 300)]
+    dpi: u16,
+    /// Altura em milímetros, a partir do topo do vidro
+    #[arg(long, default_value_t = MAX_HEIGHT_MM)]
+    height: f64,
+    /// Pasta onde guardar as leituras cruas da calibração
+    #[arg(long)]
+    readings: Option<PathBuf>,
+    /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
+    #[arg(long)]
+    firmware: Option<PathBuf>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+enum Mode {
+    Color,
+    Gray,
 }
 
 fn main() -> ExitCode {
@@ -93,13 +114,9 @@ fn run(command: &Command) -> Result<()> {
                 println!("OK: o firmware já estava carregado, scanner pronto");
             }
         }
-        Command::Scan {
-            output,
-            readings,
-            firmware,
-        } => {
-            let firmware = load_firmware(firmware.as_deref())?;
-            scan(&first.open()?, &firmware, output, readings)?;
+        Command::Scan(args) => {
+            let firmware = load_firmware(args.firmware.as_deref())?;
+            scan(&first.open()?, &firmware, args)?;
         }
     }
     Ok(())
@@ -110,53 +127,87 @@ fn load_firmware(path: Option<&Path>) -> Result<Firmware> {
     Ok(Firmware::load(&path)?)
 }
 
-fn scan(scanner: &Scanner, firmware: &Firmware, output: &Path, readings: &Path) -> Result<()> {
-    fs::create_dir_all(readings).with_context(|| format!("ao criar {}", readings.display()))?;
-    println!("Digitalizando. Não tire o cabo nem aperte Ctrl+C.");
+fn scan(scanner: &Scanner, firmware: &Firmware, args: &ScanArgs) -> Result<()> {
+    let settings = ScanSettings {
+        mode: match args.mode {
+            Mode::Color => ColorMode::Color,
+            Mode::Gray => ColorMode::Gray,
+        },
+        dpi: args.dpi,
+        area: Area {
+            bottom: args.height,
+            ..ScanSettings::default().area
+        },
+    };
+    let output = args.output.display();
+    // Cria os arquivos antes de mover o scanner: erro de disco aparece já.
+    let mut image = png_writer(&args.output, &settings)
+        .and_then(|writer| Ok(writer.into_stream_writer()?))
+        .with_context(|| format!("ao criar {output}"))?;
+    if let Some(folder) = &args.readings {
+        fs::create_dir_all(folder).with_context(|| format!("ao criar {}", folder.display()))?;
+    }
 
+    println!("Digitalizando. Não tire o cabo nem aperte Ctrl+C.");
     // Um erro de disco não interrompe o scanner no meio: ele é avisado no fim.
     let mut saved = Ok(());
-    let image = scanner.scan_gray_strip(firmware, |reading| {
-        let [a, b] = reading.opcode;
-        if let Some(recorded) = reading.recorded
-            && recorded != reading.data
-        {
-            println!(
-                "aviso: {a:02x} {b:02x}, linha {}: {:02x?}, na gravação {recorded:02x?}",
-                reading.line, reading.data
-            );
-        }
-        let name = format!("{:03}-{a:02x}{b:02x}-{}.bin", reading.line, reading.block);
+    scanner.scan(firmware, &settings, |event| {
+        let result = match event {
+            Event::Reading(reading) => save_reading(&reading, args.readings.as_deref()),
+            Event::ImageStarted => Ok(()),
+            Event::Rows(rows) => image.write_all(rows),
+        };
         if saved.is_ok() {
-            saved = fs::write(readings.join(name), reading.data);
+            saved = result;
         }
     })?;
+    saved.context("ao gravar os arquivos")?;
+    image
+        .finish()
+        .with_context(|| format!("ao gravar {output}"))?;
 
-    write_png(output, &image).with_context(|| format!("ao gravar {}", output.display()))?;
-    println!(
-        "OK: {} com {} x {} pixels",
-        output.display(),
-        image.width,
-        image.height
-    );
-    saved.with_context(|| format!("ao gravar as leituras em {}", readings.display()))?;
-    println!("OK: leituras do sensor em {}", readings.display());
+    let size = settings.image_size();
+    println!("OK: {output} com {} x {} pixels", size.width, size.height);
     Ok(())
 }
 
-fn write_png(path: &Path, image: &GrayImage) -> Result<()> {
-    let file = BufWriter::new(File::create(path)?);
+/// Avisa se uma medida difere da gravação e guarda a leitura, se pedido.
+fn save_reading(reading: &Reading<'_>, folder: Option<&Path>) -> io::Result<()> {
+    let [a, b] = reading.opcode;
+    if let Some(recorded) = reading.recorded
+        && recorded != reading.data
+    {
+        tracing::debug!(
+            "{a:02x} {b:02x}, linha {}: {:02x?}, na gravação {recorded:02x?}",
+            reading.line,
+            reading.data
+        );
+    }
+    let Some(folder) = folder else { return Ok(()) };
+    let name = format!("{:03}-{a:02x}{b:02x}-{}.bin", reading.line, reading.block);
+    fs::write(folder.join(name), reading.data)
+}
+
+fn png_writer(path: &Path, settings: &ScanSettings) -> Result<png::Writer<BufWriter<File>>> {
+    let size = settings.image_size();
     let mut encoder = png::Encoder::new(
-        file,
-        u32::try_from(image.width)?,
-        u32::try_from(image.height)?,
+        BufWriter::new(File::create(path)?),
+        u32::try_from(size.width)?,
+        u32::try_from(size.height)?,
     );
-    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_color(match settings.mode {
+        ColorMode::Color => png::ColorType::Rgb,
+        ColorMode::Gray => png::ColorType::Grayscale,
+    });
     encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header()?;
-    writer.write_image_data(&image.pixels)?;
-    writer.finish()?;
-    Ok(())
+    // O PNG guarda pontos por metro.
+    let per_meter = (u32::from(settings.dpi) * 10_000 + 127) / 254;
+    encoder.set_pixel_dims(Some(png::PixelDimensions {
+        xppu: per_meter,
+        yppu: per_meter,
+        unit: png::Unit::Meter,
+    }));
+    Ok(encoder.write_header()?)
 }
 
 fn print_info(scanner: &ScannerInfo) {

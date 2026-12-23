@@ -5,4 +5,5 @@
 *.bin
 # Saídas do v39ii-cli scan.
 /primeira-imagem.png
+/digitalizacao*.png
 /v39ii-leituras*

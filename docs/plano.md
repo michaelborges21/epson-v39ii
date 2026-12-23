@@ -6,6 +6,7 @@ Avance um marco por vez, com o aval do dono do projeto. O estado atual está no 
 
 - Cor e cinza em 8 bits, a 300, 600 e 1200 dpi.
 - 75 e 150 dpi por redução no computador.
+- 600 dpi só foi gravado em cor, e 1200 dpi ainda não foi gravado. Os dois ficam para depois de 300 dpi funcionar.
 - 2400 e 4800 dpi, interface gráfica e botões ficam para depois.
 
 Supõe-se que o scanner aceite 300, 600 e 1200 dpi pelo cabo. Falta confirmar na captura.
@@ -21,12 +22,11 @@ Supõe-se que o scanner aceite 300, 600 e 1200 dpi pelo cabo. Falta confirmar na
 
 - `scanimage -L` lista o V39 II, e `scanimage -A` mostra as opções.
 - No modo simulado, `scanimage` e simple-scan salvam uma imagem de teste, e cancelar no meio não trava.
-- Com o scanner real, `sane_start` devolve `SANE_STATUS_UNSUPPORTED`, sem fingir que funciona.
 - Um `panic` forçado vira erro SANE e não derruba o aplicativo.
 
 ### 3. Firmware e protocolo
 
-O código repete a gravação de 300 dpi em cinza e salva as leituras do sensor que ela não guardou. O `v39ii.conf`, com o caminho do firmware, passou para o marco 4, junto com o SANE.
+O código repete a gravação de 300 dpi em cinza e salva as leituras do sensor que ela não guardou.
 
 - `docs/protocolo.md` descreve as mensagens. O roteiro em `crates/v39ii-core/recipes` traz cada uma, com o horário na gravação.
 - O replay da captura passa nos testes, sem hardware. Os dados de teste não levam firmware nem número de série.
@@ -36,6 +36,8 @@ O código repete a gravação de 300 dpi em cinza e salva as leituras do sensor 
 **Portão:** se a captura não explicar o protocolo, pare e leve a escolha ao dono: ampliar a captura, chamar o `es2intif` como processo externo (mantém uma dependência fechada) ou encerrar.
 
 ### 4. Primeira varredura
+
+O `v39ii.conf` foi dispensado: o firmware é procurado em `~/v39ii-firmware` e na pasta do Epson Scan 2.
 
 - `v39ii-cli scan` salva uma página inteira em PNG, a 300 dpi, em cor e em cinza, com dimensões e cores certas.
 - `scanimage` e simple-scan digitalizam uma página A4 inteira.

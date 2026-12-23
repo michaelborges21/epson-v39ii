@@ -1,13 +1,13 @@
 //! Lê um roteiro gravado e o transforma em passos.
 //!
-//! O arquivo em `recipes/` é a gravação do Epson Scan 2 em texto, um comando por
-//! linha. O driver repete esses comandos, sem criar nenhum.
+//! Os arquivos em `recipes/` são gravações do Epson Scan 2 em texto, um comando
+//! por linha. O driver repete esses comandos e só calcula os valores marcados com
+//! `{nome}`: a área pedida e a correção de luz.
 
-use crate::Error;
+use crate::{ColorMode, Error};
 
 const GRAY_300: &str = include_str!("../recipes/cinza300.txt");
-/// Tabela de correção que o Epson Scan 2 calculou para o scanner da gravação.
-const GRAY_300_TABLE: &[u8] = include_bytes!("../recipes/cinza300-correcao.dat");
+const COLOR_300: &str = include_str!("../recipes/cor300.txt");
 
 /// Um passo do roteiro.
 #[derive(Debug, PartialEq, Eq)]
@@ -29,18 +29,50 @@ pub struct Command {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Part {
     Send(Vec<u8>),
+    /// Valor que o driver calcula.
+    Fill(Slot),
     /// Resposta que precisa ser igual à gravada.
     Expect(Vec<u8>),
     /// Medida ou dado do aparelho, marcado com `<~` no roteiro. O valor gravado
     /// serve de comparação; só o tamanho é conferido.
     Measure(Vec<u8>),
-    /// Dados do sensor ou da memória, a guardar.
-    Data(usize),
+    /// Leitura do sensor ou da memória, com o tamanho.
+    Data(Role, usize),
+    /// Todos os blocos da imagem.
+    Image,
 }
 
-/// Roteiro de 300 dpi em cinza: 15 mm a partir do topo do vidro.
-pub fn gray_300() -> Result<Vec<Step>, Error> {
-    parse(GRAY_300)
+/// Valores calculados pelo driver.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slot {
+    /// Resumo da área.
+    Register,
+    /// Níveis de luz e de preto.
+    Levels,
+    /// Correção de cada pixel.
+    Table,
+    /// Passos do motor até o topo da área.
+    MoveToTop,
+    /// Passos do motor durante a imagem.
+    Advance,
+    /// Janela de leitura da imagem.
+    Window,
+}
+
+/// Para que serve uma leitura.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    Dark,
+    White,
+    Other,
+}
+
+/// Roteiro de 300 dpi do modo pedido.
+pub fn load(mode: ColorMode) -> Result<Vec<Step>, Error> {
+    parse(match mode {
+        ColorMode::Gray => GRAY_300,
+        ColorMode::Color => COLOR_300,
+    })
 }
 
 fn parse(text: &str) -> Result<Vec<Step>, Error> {
@@ -73,16 +105,33 @@ fn parse_line(line: usize, text: &str) -> Option<Step> {
 
 fn parse_part(text: &str) -> Option<Part> {
     let (direction, content) = text.split_once(' ')?;
-    let summary = content
-        .strip_prefix('(')
-        .and_then(|rest| rest.strip_suffix(')'));
-    match (direction, summary) {
-        (">", None) => hex(content).map(Part::Send),
-        ("<", None) => hex(content).map(Part::Expect),
-        ("<~", None) => hex(content).map(Part::Measure),
-        (">", Some("256 B, identidade 00..ff")) => Some(Part::Send((0..=255).collect())),
-        (">", Some("5184 B, tabelas/3-cinza300.bin")) => Some(Part::Send(GRAY_300_TABLE.to_vec())),
-        ("<", Some(size)) => size.split_once(" B")?.0.parse().ok().map(Part::Data),
+    match (direction, content) {
+        (">", "(256 B, identidade 00..ff)") => return Some(Part::Send((0..=255).collect())),
+        (">", "{registro}") => return Some(Part::Fill(Slot::Register)),
+        (">", "{niveis}") => return Some(Part::Fill(Slot::Levels)),
+        (">", "{tabela}") => return Some(Part::Fill(Slot::Table)),
+        (">", "{posicao}") => return Some(Part::Fill(Slot::MoveToTop)),
+        (">", "{avanco}") => return Some(Part::Fill(Slot::Advance)),
+        (">", "{janela}") => return Some(Part::Fill(Slot::Window)),
+        ("<", "{imagem}") => return Some(Part::Image),
+        _ => {}
+    }
+    if direction == "<"
+        && let Some((role, size)) = content.split_once('(')
+    {
+        let role = match role.trim() {
+            "escuro" => Role::Dark,
+            "branco" => Role::White,
+            "" => Role::Other,
+            _ => return None,
+        };
+        return Some(Part::Data(role, size.split_once(" B")?.0.parse().ok()?));
+    }
+    let bytes = hex(content)?;
+    match direction {
+        ">" => Some(Part::Send(bytes)),
+        "<" => Some(Part::Expect(bytes)),
+        "<~" => Some(Part::Measure(bytes)),
         _ => None,
     }
 }
@@ -99,7 +148,9 @@ mod tests {
 
     #[test]
     fn unknown_text_is_an_error_with_the_line() {
-        let result = parse("# título\n   1.0  1e 41  > (3 B, não sei)  < 06\n");
-        assert!(matches!(result, Err(Error::Recipe { line: 2 })));
+        for text in ["> (3 B, não sei)", "> {outro}", "< claro (8 B !)", "? 06"] {
+            let result = parse(&format!("# título\n   1.0  1e 41  {text}  < 06\n"));
+            assert!(matches!(result, Err(Error::Recipe { line: 2 })), "{text}");
+        }
     }
 }

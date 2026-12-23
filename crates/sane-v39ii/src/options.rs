@@ -312,7 +312,7 @@ mod tests {
         );
         assert_eq!(settings.dpi, 75);
         assert_eq!(
-            set_word(&mut settings, RESOLUTION, 600),
+            set_word(&mut settings, RESOLUTION, 150),
             Some(SANE_INFO_RELOAD_PARAMS)
         );
 

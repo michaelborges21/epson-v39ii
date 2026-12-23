@@ -1,56 +1,116 @@
-/// Imagem em tons de cinza, um byte por pixel (0 é preto).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GrayImage {
-    /// Pixels por linha.
-    pub width: usize,
-    /// Número de linhas.
-    pub height: usize,
-    /// Linhas em sequência, de cima para baixo.
-    pub pixels: Vec<u8>,
-}
+use crate::plan::RAW_WIDTH;
+use crate::{ColorMode, ImageSize};
 
-/// Bytes sem significado conhecido no fim de cada bloco.
-const TRAILER: usize = 8;
-
-// Geometria de 300 dpi, conferida em cinza: uma linha crua da gravação contra a
-// mesma linha no PNG do Epson Scan 2.
-const RAW_WIDTH: usize = 2592;
+/// Cada linha vem em duas metades intercaladas.
+const HALF: usize = RAW_WIDTH / 2;
+/// A metade direita chega girada.
 const ROTATION: usize = 216;
+/// Pixels antes da borda esquerda do vidro.
 const MARGIN: usize = 16;
-const WIDTH: usize = 2480;
-/// O scanner manda 1200 linhas por polegada; quatro viram uma de 300.
-const LINES_PER_ROW: usize = 4;
+const NATIVE_DPI: usize = 300;
+/// Curva de tons aproximada, ajustada em uma linha crua da gravação contra o PNG
+/// do Epson Scan 2: erro médio de 3 níveis em 255.
+const GAMMA: f64 = 1.25;
 
-/// Monta a imagem de 300 dpi em cinza a partir dos blocos crus.
-pub fn decode_gray_300(blocks: &[Vec<u8>]) -> GrayImage {
-    let lines: Vec<Vec<u8>> = blocks
-        .iter()
-        .flat_map(|block| block[..block.len().saturating_sub(TRAILER)].chunks_exact(RAW_WIDTH))
-        .map(unscramble)
-        .collect();
+/// Transforma linhas cruas do sensor nas linhas da imagem pedida.
+///
+/// O scanner manda mais linhas do que o necessário; cada linha da imagem é a
+/// média das linhas cruas que ela cobre, com peso para as divididas entre duas.
+pub struct Assembler {
+    planes: usize,
+    dpi: usize,
+    lpi: usize,
+    size: ImageSize,
+    /// Pixels do sensor que formam um pixel da imagem.
+    bin: usize,
+    /// Onde está, na linha crua, cada pixel do sensor que a imagem usa.
+    source: Vec<usize>,
+    sums: Vec<usize>,
+    /// Quanto da linha atual já foi coberto, de 0 a `lpi`.
+    covered: usize,
+    rows: usize,
+    tones: [u8; 256],
+}
 
-    let mut pixels = Vec::with_capacity(lines.len() / LINES_PER_ROW * WIDTH);
-    for group in lines.chunks_exact(LINES_PER_ROW) {
-        pixels.extend((MARGIN..MARGIN + WIDTH).map(|x| {
-            let sum: usize = group.iter().map(|line| usize::from(line[x])).sum();
-            #[allow(clippy::cast_possible_truncation)] // média de bytes cabe em um byte
-            let mean = ((sum + LINES_PER_ROW / 2) / LINES_PER_ROW) as u8;
-            mean
-        }));
+impl Assembler {
+    /// `left` é a borda esquerda, em pixels de 300 dpi.
+    pub fn new(mode: ColorMode, dpi: usize, lpi: usize, left: usize, size: ImageSize) -> Self {
+        let bin = NATIVE_DPI / dpi;
+        Self {
+            planes: mode.bytes_per_pixel(),
+            dpi,
+            lpi,
+            size,
+            bin,
+            source: (0..size.width * bin)
+                .map(|x| raw_position((MARGIN + left + x).min(RAW_WIDTH - 1)))
+                .collect(),
+            sums: vec![0; size.bytes_per_line],
+            covered: 0,
+            rows: 0,
+            tones: tone_curve(),
+        }
     }
-    GrayImage {
-        width: WIDTH,
-        height: pixels.len() / WIDTH,
-        pixels,
+
+    /// Soma uma linha crua, com os planos de cor em sequência, e acrescenta a
+    /// `output` as linhas que ficaram prontas.
+    pub fn push(&mut self, raw: &[u8], output: &mut Vec<u8>) {
+        // Uma linha crua vale `dpi` partes; uma linha da imagem precisa de `lpi`.
+        let mut available = self.dpi;
+        while available > 0 && self.rows < self.size.height {
+            let used = available.min(self.lpi - self.covered);
+            for (plane, line) in raw.chunks_exact(RAW_WIDTH).take(self.planes).enumerate() {
+                for (x, pixels) in self.source.chunks_exact(self.bin).enumerate() {
+                    let sum: usize = pixels.iter().map(|&i| usize::from(line[i])).sum();
+                    self.sums[x * self.planes + plane] += sum * used;
+                }
+            }
+            available -= used;
+            self.covered += used;
+            if self.covered == self.lpi {
+                self.emit(output);
+            }
+        }
+    }
+
+    /// Completa a altura anunciada quando a área acaba no fim do vidro.
+    pub fn finish(&mut self, output: &mut Vec<u8>) {
+        if self.covered > 0 && self.rows < self.size.height {
+            self.emit(output);
+        }
+        while self.rows < self.size.height {
+            output.extend(vec![255; self.size.bytes_per_line]);
+            self.rows += 1;
+        }
+    }
+
+    fn emit(&mut self, output: &mut Vec<u8>) {
+        let weight = self.covered * self.bin;
+        output.extend(
+            self.sums
+                .iter()
+                .map(|sum| self.tones[(sum + weight / 2) / weight]),
+        );
+        self.sums.fill(0);
+        self.covered = 0;
+        self.rows += 1;
     }
 }
 
-/// Bytes pares são a metade esquerda; ímpares, a direita, girada em 216 pixels.
-/// Em Python: `e + d[216:] + d[:216]`, com `e = linha[0::2]` e `d = linha[1::2]`.
-fn unscramble(raw: &[u8]) -> Vec<u8> {
-    let mut line: Vec<u8> = raw.iter().step_by(2).copied().collect();
-    let mut right: Vec<u8> = raw.iter().skip(1).step_by(2).copied().collect();
-    right.rotate_left(ROTATION);
-    line.extend(right);
-    line
+/// Posição crua do pixel `x`: os bytes pares são a metade esquerda e os ímpares,
+/// a direita girada. Em Python: `e + d[216:] + d[:216]`.
+fn raw_position(x: usize) -> usize {
+    if x < HALF {
+        2 * x
+    } else {
+        2 * ((x - HALF + ROTATION) % HALF) + 1
+    }
+}
+
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+pub fn tone_curve() -> [u8; 256] {
+    std::array::from_fn(|value| {
+        let level = f64::from(value as u8) / 255.0;
+        (255.0 * level.powf(1.0 / GAMMA)).round() as u8
+    })
 }

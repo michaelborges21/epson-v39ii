@@ -673,6 +673,7 @@ dependencies = [
  "anyhow",
  "clap",
  "png",
+ "tracing",
  "tracing-subscriber",
  "v39ii-core",
 ]

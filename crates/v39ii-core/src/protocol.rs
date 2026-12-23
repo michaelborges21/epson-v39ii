@@ -4,21 +4,35 @@ use std::time::{Duration, Instant};
 use tracing::debug;
 
 use crate::Error;
+use crate::calibration::Calibration;
 use crate::firmware::Firmware;
-use crate::image::{GrayImage, decode_gray_300};
-use crate::recipe::{self, Command, Part, Step};
+use crate::image::Assembler;
+use crate::plan::{ScanPlan, TRAILER};
+use crate::recipe::{self, Command, Part, Role, Slot, Step};
 use crate::transport::Transport;
 
 const ACK: u8 = 0x06;
 const STATUS: [u8; 2] = [0x1B, 0x03];
 /// Leva o carro ao topo da área.
 const MOVE: [u8; 2] = [0x1E, 0x05];
-/// Lê os blocos do sensor.
-const READ_SENSOR: [u8; 2] = [0x1E, 0x47];
+/// Encerra a varredura. O "ok" só vem quando o carro chega à origem.
+const FINISH: [u8; 2] = [0x1B, 0x40];
+
+/// O que acontece durante uma varredura, na ordem.
+pub enum Event<'a> {
+    /// Leitura de calibração ou medida do scanner, para diagnóstico.
+    Reading(Reading<'a>),
+    /// A calibração terminou e a imagem vai começar.
+    ImageStarted,
+    /// Linhas prontas da imagem, no tamanho de [`ScanSettings::image_size`].
+    ///
+    /// [`ScanSettings::image_size`]: crate::ScanSettings::image_size
+    Rows(&'a [u8]),
+}
 
 /// Dados que o scanner devolveu: leituras do sensor, da memória ou medidas.
 pub struct Reading<'a> {
-    /// Linha do comando em `recipes/cinza300.txt`.
+    /// Linha do comando no roteiro (`recipes/`).
     pub line: usize,
     /// Código do comando.
     pub opcode: [u8; 2],
@@ -34,6 +48,8 @@ pub struct Reading<'a> {
 pub struct Timing {
     /// Limite de cada transferência USB.
     pub transfer: Duration,
+    /// Limite para o carro voltar à origem. De 216 mm, levou 8,7 s.
+    pub finish: Duration,
     /// Limite para o scanner ficar pronto.
     pub ready: Duration,
     /// Intervalo entre consultas de estado.
@@ -50,6 +66,7 @@ impl Default for Timing {
     fn default() -> Self {
         Self {
             transfer: Duration::from_secs(20),
+            finish: Duration::from_secs(60),
             ready: Duration::from_secs(30),
             poll: Duration::from_millis(100),
             after_firmware: Duration::from_secs(1),
@@ -82,70 +99,111 @@ impl<T: Transport> Protocol<T> {
             self.write(&firmware.header)?;
             self.write(&firmware.body)?;
             self.write(&[firmware.checksum()])?;
-            self.expect("fim do firmware", &[ACK])?;
+            self.expect_ok("fim do firmware")?;
             self.command([0x1B, 0x16])?;
             self.write(&[0x80])?;
-            self.expect("partida do firmware", &[ACK])?;
+            self.expect_ok("partida do firmware")?;
             thread::sleep(self.timing.after_firmware);
         }
         self.wait_ready()?;
         Ok(upload)
     }
 
-    /// Repete o roteiro gravado de 300 dpi em cinza.
-    ///
-    /// `on_reading` recebe cada leitura assim que o comando dela termina.
-    pub fn scan_gray_300(
+    /// Repete o roteiro gravado, com a área de `plan` e a nossa calibração.
+    pub fn scan(
         &mut self,
-        mut on_reading: impl FnMut(&Reading<'_>),
-    ) -> Result<GrayImage, Error> {
-        let mut last_sensor = Vec::new();
-        for step in recipe::gray_300()? {
+        plan: &ScanPlan,
+        assembler: &mut Assembler,
+        mut on_event: impl FnMut(Event<'_>),
+    ) -> Result<(), Error> {
+        let mut calibration = Calibration::new(plan.planes());
+        for step in recipe::load(plan.mode)? {
             let Step::Command(command) = step else {
                 self.wait_ready()?;
                 continue;
             };
-            let blocks = self.run(&command)?;
-            let recorded = command.parts.iter().find_map(|part| match part {
-                Part::Measure(bytes) => Some(bytes.as_slice()),
-                _ => None,
-            });
-            for (index, data) in blocks.iter().enumerate() {
-                on_reading(&Reading {
-                    line: command.line,
-                    opcode: command.opcode,
-                    block: index + 1,
-                    data,
-                    recorded,
-                });
-            }
-            if command.opcode == READ_SENSOR {
-                last_sensor = blocks; // a última leitura do roteiro é a imagem
-            }
+            self.run(&command, plan, &mut calibration, assembler, &mut on_event)?;
             if command.opcode == MOVE {
                 thread::sleep(self.timing.after_move);
             }
         }
-        Ok(decode_gray_300(&last_sensor))
+        Ok(())
     }
 
-    fn run(&mut self, command: &Command) -> Result<Vec<Vec<u8>>, Error> {
+    fn run(
+        &mut self,
+        command: &Command,
+        plan: &ScanPlan,
+        calibration: &mut Calibration,
+        assembler: &mut Assembler,
+        on_event: &mut impl FnMut(Event<'_>),
+    ) -> Result<(), Error> {
         let [a, b] = command.opcode;
         let place = format!("{a:02x} {b:02x}, linha {} do roteiro", command.line);
         debug!("{place}");
         self.write(&command.opcode)?;
-        let mut blocks = Vec::new();
+
+        let mut readings = Vec::new();
         for part in &command.parts {
             match part {
                 Part::Send(data) => self.write(data)?,
-                Part::Expect(bytes) => self.expect(&place, bytes)?,
-                Part::Measure(recorded) => {
-                    blocks.push(self.read_exact(&place, recorded.len())?);
+                Part::Fill(slot) => {
+                    let data = fill(*slot, plan, calibration)?;
+                    self.write(&data)?;
                 }
-                Part::Data(len) => blocks.push(self.read_exact(&place, *len)?),
+                Part::Expect(bytes) if command.opcode == FINISH => {
+                    self.expect(&place, bytes, self.timing.finish)?;
+                }
+                Part::Expect(bytes) => self.expect(&place, bytes, self.timing.transfer)?,
+                Part::Measure(recorded) => {
+                    let data = self.read_exact(&place, recorded.len())?;
+                    readings.push((data, Some(recorded.as_slice())));
+                }
+                Part::Data(role, len) => {
+                    let data = self.read_exact(&place, *len)?;
+                    match role {
+                        Role::Dark => calibration.add_dark(&data),
+                        Role::White => calibration.add_white(&data),
+                        Role::Other => {}
+                    }
+                    readings.push((data, None));
+                }
+                Part::Image => self.read_image(&place, plan, assembler, on_event)?,
             }
         }
-        Ok(blocks)
+        // Só depois do comando, para não atrasar a leitura dos blocos seguintes.
+        for (index, (data, recorded)) in readings.iter().enumerate() {
+            on_event(Event::Reading(Reading {
+                line: command.line,
+                opcode: command.opcode,
+                block: index + 1,
+                data,
+                recorded: *recorded,
+            }));
+        }
+        Ok(())
+    }
+
+    fn read_image(
+        &mut self,
+        place: &str,
+        plan: &ScanPlan,
+        assembler: &mut Assembler,
+        on_event: &mut impl FnMut(Event<'_>),
+    ) -> Result<(), Error> {
+        on_event(Event::ImageStarted);
+        let mut rows = Vec::new();
+        for len in plan.blocks() {
+            let block = self.read_exact(place, len)?;
+            for line in block[..len - TRAILER].chunks_exact(plan.bytes_per_line()) {
+                assembler.push(line, &mut rows);
+            }
+            on_event(Event::Rows(&rows));
+            rows.clear();
+        }
+        assembler.finish(&mut rows);
+        on_event(Event::Rows(&rows));
+        Ok(())
     }
 
     fn state(&mut self) -> Result<State, Error> {
@@ -188,15 +246,19 @@ impl<T: Transport> Protocol<T> {
     /// Envia um código e espera o "ok" do scanner.
     fn command(&mut self, opcode: [u8; 2]) -> Result<(), Error> {
         self.write(&opcode)?;
-        self.expect(&preview(&opcode), &[ACK])
+        self.expect_ok(&preview(&opcode))
     }
 
     fn write(&mut self, data: &[u8]) -> Result<(), Error> {
         self.transport.write(data, self.timing.transfer)
     }
 
-    fn expect(&mut self, place: &str, expected: &[u8]) -> Result<(), Error> {
-        let received = self.transport.read(expected.len(), self.timing.transfer)?;
+    fn expect_ok(&mut self, place: &str) -> Result<(), Error> {
+        self.expect(place, &[ACK], self.timing.transfer)
+    }
+
+    fn expect(&mut self, place: &str, expected: &[u8], limit: Duration) -> Result<(), Error> {
+        let received = self.transport.read(expected.len(), limit)?;
         if received == expected {
             return Ok(());
         }
@@ -218,6 +280,15 @@ impl<T: Transport> Protocol<T> {
             received: format!("{} bytes: {}", data.len(), preview(&data)),
         })
     }
+}
+
+fn fill(slot: Slot, plan: &ScanPlan, calibration: &mut Calibration) -> Result<Vec<u8>, Error> {
+    if let Some(bytes) = plan.fill(slot) {
+        return Ok(bytes);
+    }
+    calibration
+        .fill(slot)?
+        .ok_or(Error::Calibration("valor sem conta no roteiro"))
 }
 
 /// Até 48 bytes em hexadecimal, para mensagens de erro.

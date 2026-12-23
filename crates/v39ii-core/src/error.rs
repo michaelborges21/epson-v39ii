@@ -29,9 +29,16 @@ pub enum Error {
     #[error("descritores USB inesperados: {0}")]
     UnexpectedLayout(&'static str),
 
-    /// O backend SANE ainda não usa o protocolo.
-    #[error("este driver ainda não digitaliza pelo SANE")]
-    ProtocolUnknown,
+    /// Resolução sem gravação que ensine os comandos.
+    #[error("{dpi} dpi ainda não é suportado")]
+    UnsupportedResolution {
+        /// Valor pedido.
+        dpi: u16,
+    },
+
+    /// As leituras do sensor não permitem corrigir a luz.
+    #[error("calibração impossível: {0}")]
+    Calibration(&'static str),
 
     /// O firmware da Epson não está nos lugares conhecidos.
     #[error("firmware esfw0282.bin não encontrado")]
@@ -71,6 +78,10 @@ pub enum Error {
         /// O que chegou.
         received: String,
     },
+
+    /// A thread da varredura acabou antes da imagem.
+    #[error("a varredura parou antes do fim")]
+    Interrupted,
 
     /// O scanner não respondeu no limite.
     #[error("tempo esgotado ao {action}")]
@@ -126,11 +137,9 @@ impl Error {
             Self::UnexpectedLayout(_) => {
                 Some("rode `lsusb -v -d 04b8:013f` e compare com o README")
             }
-            Self::ProtocolUnknown => {
-                Some("use `v39ii-cli scan`; para testar o caminho até o programa, V39II_SIMULATE=1")
-            }
+            Self::UnsupportedResolution { .. } => Some("use 75, 150 ou 300 dpi"),
             Self::FirmwareNotFound => {
-                Some("copie-o para ~/v39ii-firmware ou passe o caminho com --firmware")
+                Some("copie-o para ~/v39ii-firmware; no v39ii-cli, --firmware aceita outro caminho")
             }
             Self::FirmwareMismatch { .. } => {
                 Some("use o esfw0282.bin do Epson Scan 2 6.7.80.0, sem alterações")
@@ -138,6 +147,8 @@ impl Error {
             Self::UnexpectedReply { .. }
             | Self::Timeout { .. }
             | Self::ShortWrite { .. }
+            | Self::Calibration(_)
+            | Self::Interrupted
             | Self::Transfer { .. } => Some(
                 "o driver parou de enviar comandos. Tire o cabo USB, espere 10 segundos e \
                  reconecte antes de tentar de novo",
