@@ -1,0 +1,172 @@
+//! Área de recorte sobre o vidro, em milímetros.
+
+use eframe::egui::{Pos2, Rect, pos2, vec2};
+use v39ii_core::{Area, MAX_HEIGHT_MM, MAX_WIDTH_MM};
+
+/// Menor recorte, em milímetros.
+const MIN_MM: f64 = 5.0;
+/// Distância do canto, em pontos da tela, que ainda o pega.
+const CORNER_REACH: f32 = 12.0;
+
+/// Tamanhos prontos, em milímetros.
+pub const SIZES: [(&str, f64, f64); 4] = [
+    ("A4", 210.0, 297.0),
+    ("Carta", 215.9, 279.4),
+    ("A5", 148.0, 210.0),
+    ("Cartão", 85.6, 54.0),
+];
+
+/// Ponto do vidro: distância da esquerda e do topo.
+type Point = (f64, f64);
+
+/// O que o mouse está arrastando.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Grab {
+    /// Um canto. Guarda o oposto, que fica parado. Vale também para um recorte
+    /// novo, que começa como um canto.
+    Corner(Point),
+    /// O recorte inteiro. Guarda a distância do mouse ao canto de cima.
+    Move(Point),
+}
+
+/// Recorte de um tamanho pronto no canto de origem do vidro.
+pub fn sized(width: f64, height: f64) -> Area {
+    Area {
+        left: 0.0,
+        top: 0.0,
+        right: width,
+        bottom: height,
+    }
+}
+
+/// Nome do tamanho pronto com essas medidas.
+pub fn name(area: Area) -> Option<&'static str> {
+    let (width, height) = (area.right - area.left, area.bottom - area.top);
+    SIZES
+        .iter()
+        .find(|(_, w, h)| (w - width).abs() < 0.1 && (h - height).abs() < 0.1)
+        .map(|(name, ..)| *name)
+}
+
+/// Decide o que pegar quando o botão do mouse desce em `at`.
+pub fn grab(glass: Rect, crop: Option<Area>, at: Pos2) -> Grab {
+    let point = to_mm(glass, at);
+    let Some(area) = crop else {
+        return Grab::Corner(point);
+    };
+    let corners = [
+        ((area.left, area.top), (area.right, area.bottom)),
+        ((area.right, area.top), (area.left, area.bottom)),
+        ((area.left, area.bottom), (area.right, area.top)),
+        ((area.right, area.bottom), (area.left, area.top)),
+    ];
+    let near = corners
+        .iter()
+        .find(|(corner, _)| to_screen(glass, *corner).distance(at) <= CORNER_REACH);
+    if let Some((_, opposite)) = near {
+        Grab::Corner(*opposite)
+    } else if rect(glass, area).contains(at) {
+        Grab::Move((point.0 - area.left, point.1 - area.top))
+    } else {
+        Grab::Corner(point)
+    }
+}
+
+/// Recorte depois de arrastar até `to`, sempre dentro do vidro.
+pub fn drag(glass: Rect, crop: Option<Area>, grab: Grab, to: Pos2) -> Area {
+    let (x, y) = to_mm(glass, to);
+    match (grab, crop) {
+        (Grab::Move((dx, dy)), Some(area)) => {
+            let (width, height) = (area.right - area.left, area.bottom - area.top);
+            let left = (x - dx).clamp(0.0, (MAX_WIDTH_MM - width).max(0.0));
+            let top = (y - dy).clamp(0.0, (MAX_HEIGHT_MM - height).max(0.0));
+            Area {
+                left,
+                top,
+                right: left + width,
+                bottom: top + height,
+            }
+        }
+        (Grab::Corner((ox, oy)) | Grab::Move((ox, oy)), _) => Area {
+            left: x.min(ox),
+            top: y.min(oy),
+            right: x.max(ox),
+            bottom: y.max(oy),
+        },
+    }
+}
+
+/// Um recorte tão pequeno foi um clique, não uma escolha.
+pub fn is_too_small(area: Area) -> bool {
+    area.right - area.left < MIN_MM || area.bottom - area.top < MIN_MM
+}
+
+/// Onde o recorte aparece na tela.
+pub fn rect(glass: Rect, area: Area) -> Rect {
+    Rect::from_min_max(
+        to_screen(glass, (area.left, area.top)),
+        to_screen(glass, (area.right, area.bottom)),
+    )
+}
+
+fn to_mm(glass: Rect, at: Pos2) -> Point {
+    let at = glass.clamp(at);
+    (
+        f64::from((at.x - glass.min.x) / glass.width()) * MAX_WIDTH_MM,
+        f64::from((at.y - glass.min.y) / glass.height()) * MAX_HEIGHT_MM,
+    )
+}
+
+#[allow(clippy::cast_possible_truncation)]
+fn to_screen(glass: Rect, (x, y): Point) -> Pos2 {
+    let size = vec2(glass.width(), glass.height());
+    glass.min + pos2((x / MAX_WIDTH_MM) as f32, (y / MAX_HEIGHT_MM) as f32).to_vec2() * size
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Um ponto da tela por milímetro.
+    fn glass() -> Rect {
+        Rect::from_min_size(
+            pos2(100.0, 50.0),
+            vec2(MAX_WIDTH_MM as f32, MAX_HEIGHT_MM as f32),
+        )
+    }
+
+    fn close(a: Area, b: [f64; 4]) {
+        let a = [a.left, a.top, a.right, a.bottom];
+        for (a, b) in a.iter().zip(b) {
+            assert!((a - b).abs() < 0.01, "{a} e {b}");
+        }
+    }
+
+    #[test]
+    fn drawing_backwards_and_outside_gives_a_valid_area() {
+        let grab = grab(glass(), None, pos2(150.0, 100.0));
+        let area = drag(glass(), None, grab, pos2(0.0, 0.0));
+        close(area, [0.0, 0.0, 50.0, 50.0]);
+    }
+
+    #[test]
+    fn moving_keeps_the_size_and_stops_at_the_edge() {
+        let crop = Some(sized(85.6, 54.0));
+        let grab = grab(glass(), crop, pos2(140.0, 80.0));
+        assert!(matches!(grab, Grab::Move(_)));
+        let area = drag(glass(), crop, grab, pos2(9999.0, 85.0));
+        close(area, [130.3, 5.0, 215.9, 59.0]);
+        assert_eq!(name(area), Some("Cartão"));
+    }
+
+    #[test]
+    fn dragging_a_corner_keeps_the_opposite_one() {
+        let crop = Some(sized(100.0, 100.0));
+        let grab = grab(glass(), crop, pos2(203.0, 148.0));
+        assert_eq!(grab, Grab::Corner((0.0, 0.0)));
+        close(
+            drag(glass(), crop, grab, pos2(180.0, 170.0)),
+            [0.0, 0.0, 80.0, 120.0],
+        );
+    }
+}

@@ -1,8 +1,10 @@
 //! Janela para digitalizar com o Epson Perfection V39 II.
 
 mod app;
+mod crop;
 mod job;
 mod output;
+mod theme;
 mod thumbnail;
 
 use std::io;
@@ -25,8 +27,8 @@ fn main() -> ExitCode {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_app_id(APP_ID)
-            .with_inner_size([900.0, 860.0])
-            .with_min_inner_size([640.0, 560.0]),
+            .with_inner_size([1180.0, 800.0])
+            .with_min_inner_size([820.0, 560.0]),
         ..Default::default()
     };
     let result = eframe::run_native(

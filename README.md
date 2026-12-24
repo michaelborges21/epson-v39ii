@@ -55,10 +55,12 @@ cargo build --release
 
 Ou, sem instalar, rode `./target/release/v39ii-gui`.
 
-1. **Prévia** lê o vidro inteiro. Arraste sobre ela para escolher só uma parte; um clique desfaz a escolha.
+1. **Prévia** (Ctrl+P) lê o vidro inteiro. Arraste sobre ela para desenhar o recorte, puxe os cantos para ajustar ou escolha um tamanho pronto, como A4.
 2. Escolha colorido ou cinza e a resolução, de 75 a 2400 dpi.
-3. **Digitalizar** mostra a imagem conforme ela chega, a porcentagem e o tempo restante.
-4. **Salvar…** grava o PNG onde você quiser.
+3. **Digitalizar** (Ctrl+Enter) mostra a imagem conforme ela chega, a porcentagem e o tempo restante.
+4. **Salvar imagem…** (Ctrl+S) grava o PNG onde você quiser.
+
+Ctrl com a roda do mouse aproxima a imagem.
 
 Ao cancelar ou fechar no meio, a janela espera o scanner terminar a página, para o carro voltar à origem.
 
