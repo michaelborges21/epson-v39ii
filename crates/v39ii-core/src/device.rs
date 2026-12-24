@@ -8,7 +8,7 @@ use nusb::{DeviceInfo, MaybeFuture};
 use tracing::debug;
 
 use crate::plan::ScanPlan;
-use crate::protocol::{Event, Protocol, Timing};
+use crate::protocol::{Event, IdleReply, Protocol, Timing};
 use crate::stream;
 use crate::transport::UsbTransport;
 use crate::{
@@ -155,6 +155,17 @@ impl Scanner {
     /// Veja [`Error`]. Em qualquer falha, nada mais é enviado.
     pub fn start_firmware(&self, firmware: &Firmware) -> Result<bool, Error> {
         self.protocol()?.start(firmware)
+    }
+
+    /// Consulta o scanner parado, sem mover o carro, para procurar os botões.
+    /// O firmware já precisa estar carregado.
+    ///
+    /// # Errors
+    ///
+    /// Veja [`Error`]. Em qualquer falha, nada mais é enviado.
+    pub fn idle_replies(&self) -> Result<Vec<IdleReply>, Error> {
+        self.wait_worker();
+        self.protocol()?.idle_replies()
     }
 
     /// Digitaliza e espera o carro voltar. `on_event` recebe a imagem aos poucos.

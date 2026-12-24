@@ -28,7 +28,7 @@ pub use params::{
     Area, ColorMode, ImageSize, MAX_HEIGHT_MM, MAX_WIDTH_MM, RESOLUTIONS, ScanSettings,
 };
 pub use png_file::{PngFile, create_png};
-pub use protocol::{Event, Reading};
+pub use protocol::{Event, IdleReply, Reading};
 pub use simulated::{SimulatedScan, simulation_enabled};
 
 /// Vendor ID da Seiko Epson.

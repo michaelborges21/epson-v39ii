@@ -1,5 +1,7 @@
 //! Diagnóstico do Epson Perfection V39 II pela linha de comando.
 
+mod buttons;
+
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -37,6 +39,12 @@ enum Command {
     Descriptors,
     /// Envia o firmware da Epson e espera o scanner ficar pronto
     Firmware {
+        /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
+        #[arg(long)]
+        firmware: Option<PathBuf>,
+    },
+    /// Testa se o scanner avisa quando um botão é apertado (não move o carro)
+    Buttons {
         /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
         #[arg(long)]
         firmware: Option<PathBuf>,
@@ -117,6 +125,10 @@ fn run(command: &Command) -> Result<()> {
             } else {
                 println!("OK: o firmware já estava carregado, scanner pronto");
             }
+        }
+        Command::Buttons { firmware } => {
+            let firmware = load_firmware(firmware.as_deref())?;
+            buttons::run(&first.open()?, &firmware)?;
         }
         Command::Scan(args) => {
             let firmware = load_firmware(args.firmware.as_deref())?;

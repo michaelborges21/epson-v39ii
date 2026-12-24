@@ -13,6 +13,8 @@ use crate::transport::Transport;
 
 const ACK: u8 = 0x06;
 const STATUS: [u8; 2] = [0x1B, 0x03];
+/// Estado "pronto".
+const READY: [u8; 2] = [0x18, 0x00];
 /// Leva o carro ao topo da área.
 const MOVE: [u8; 2] = [0x1E, 0x05];
 /// Encerra a varredura. O "ok" só vem quando o carro chega à origem.
@@ -43,6 +45,25 @@ pub struct Reading<'a> {
     /// Nas medidas curtas, o que o scanner da gravação respondeu.
     pub recorded: Option<&'a [u8]>,
 }
+
+/// Resposta do scanner parado a uma consulta conhecida.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IdleReply {
+    /// Consulta, em hexadecimal.
+    pub query: &'static str,
+    /// Conteúdo cru.
+    pub data: Vec<u8>,
+}
+
+/// Consultas sem parâmetros que o Epson Scan 2 faz antes de mover o carro.
+/// Nenhuma muda ajustes nem liga o motor nas gravações.
+const IDLE_QUERIES: [(&str, [u8; 2]); 3] = [
+    ("1e 65", [0x1E, 0x65]),
+    ("1e 9f", [0x1E, 0x9F]),
+    ("1e 53", [0x1E, 0x53]),
+];
+/// Maior resposta aceita nessas consultas: um pacote USB.
+const IDLE_REPLY_MAX: usize = 512;
 
 /// Esperas. Os testes usam valores curtos.
 pub struct Timing {
@@ -107,6 +128,34 @@ impl<T: Transport> Protocol<T> {
         }
         self.wait_ready()?;
         Ok(upload)
+    }
+
+    /// Faz uma rodada de consultas com o scanner parado, para procurar os botões.
+    ///
+    /// Os bytes voltam sem conferência, porque é a mudança deles que interessa.
+    /// Se o estado não for "pronto", a rodada para nele: não se sabe se o scanner
+    /// aceita outro comando nessa hora.
+    ///
+    /// TODO(protocol-capture): nenhuma gravação mostra um botão apertado.
+    pub fn idle_replies(&mut self) -> Result<Vec<IdleReply>, Error> {
+        let status = self.query(STATUS)?;
+        let ready = status == READY;
+        let mut replies = vec![IdleReply {
+            query: "1b 03",
+            data: status,
+        }];
+        if ready {
+            for (query, opcode) in IDLE_QUERIES {
+                let data = self.query(opcode)?;
+                replies.push(IdleReply { query, data });
+            }
+        }
+        Ok(replies)
+    }
+
+    fn query(&mut self, opcode: [u8; 2]) -> Result<Vec<u8>, Error> {
+        self.write(&opcode)?;
+        self.transport.read(IDLE_REPLY_MAX, self.timing.transfer)
     }
 
     /// Repete o roteiro gravado, com a área de `plan` e a nossa calibração.

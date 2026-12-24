@@ -51,7 +51,7 @@ A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em c
 |---|---|
 | Resposta de erro do scanner | Ainda não vista em nenhuma captura |
 | 4800 dpi | O Epson Scan 2 recusou 210 mm de largura. Tentar uma área mais estreita |
-| Botões (fase 2) | Driver da Epson no Windows, ou teste direto depois de conhecer o protocolo |
+| Botões | Rodar `v39ii-cli buttons`: repete `1B 03`, `1E 65`, `1E 9F` e `1E 53` com o carro parado e mostra o que muda ao apertar. Se nada mudar, gravar o driver da Epson no Windows |
 
 ## Pista ainda não autorizada
 
