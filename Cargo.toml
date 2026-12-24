@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/v39ii-core", "crates/v39ii-cli", "crates/sane-v39ii"]
+members = ["crates/v39ii-core", "crates/v39ii-cli", "crates/v39ii-gui", "crates/sane-v39ii"]
 
 [workspace.package]
 version = "0.1.0"
@@ -12,6 +12,7 @@ publish = false
 anyhow = "1"
 clap = { version = "4", features = ["derive"] }
 nusb = "0.2.10"
+png = "0.18.1"
 thiserror = "2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Epson V39 II
+GenericName=Digitalizador
+Comment=Digitalizar com o Epson Perfection V39 II
+Exec=@BIN@
+Icon=scanner
+Terminal=false
+Categories=Graphics;Scanning;
+Keywords=scanner;digitalizar;epson;v39;
+StartupWMClass=v39ii-gui

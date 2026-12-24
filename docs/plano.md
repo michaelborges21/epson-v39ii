@@ -7,7 +7,7 @@ Avance um marco por vez, com o aval do dono do projeto. O estado atual está no 
 - Cor e cinza em 8 bits, a 300, 600 e 1200 dpi.
 - 75 e 150 dpi por redução no computador.
 - 2400 dpi também entrou, depois da segunda gravação.
-- 4800 dpi, interface gráfica e botões ficam para depois.
+- 4800 dpi e botões ficam para depois. A interface gráfica é o marco 5.
 
 As capturas confirmaram 300, 600, 1200 e 2400 dpi pelo cabo.
 
@@ -44,11 +44,19 @@ O `v39ii.conf` foi dispensado: o firmware é procurado em `~/v39ii-firmware` e n
 - Cancelar devolve o carro à origem, e a varredura seguinte funciona.
 - As outras resoluções entram depois que 300 dpi estiver estável.
 
+### 5. Interface gráfica
+
+- Sem terminal, a pessoa faz a prévia, escolhe a área, digitaliza e salva um PNG.
+- O progresso aparece durante toda a varredura, inclusive nos 7 minutos de 2400 dpi.
+- Cancelar ou fechar no meio devolve o carro à origem, e a varredura seguinte funciona.
+- Nenhuma imagem se perde sem aviso.
+
 ## Decisões técnicas
 
 - **`nusb` em vez de `rusb`:** não depende da libusb, permite várias transferências na fila e cancela as pendentes.
 - **Transporte atrás do trait `Transport`**: os testes usam capturas gravadas, e trocar de biblioteca afeta um só arquivo.
 - **Imagem em fluxo de linhas:** um A4 colorido a 4800 dpi tem 6,87 GB. Nunca guarde a página inteira na memória.
+- **Janela com `egui`:** toda em Rust, sem instalar bibliotecas de desenvolvimento. Ela fala direto com o `v39ii-core`, sem passar pelo SANE, e por isso mostra os erros com a dica.
 
 ## Regras do SANE para o backend
 

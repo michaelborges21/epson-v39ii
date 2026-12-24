@@ -13,6 +13,7 @@ mod image;
 mod layout;
 mod params;
 mod plan;
+mod png_file;
 mod protocol;
 mod recipe;
 mod simulated;
@@ -26,8 +27,9 @@ pub use layout::{DeviceSummary, Direction, Endpoint, Interface, Layout, Transfer
 pub use params::{
     Area, ColorMode, ImageSize, MAX_HEIGHT_MM, MAX_WIDTH_MM, RESOLUTIONS, ScanSettings,
 };
+pub use png_file::{PngFile, create_png};
 pub use protocol::{Event, Reading};
-pub use simulated::SimulatedScan;
+pub use simulated::{SimulatedScan, simulation_enabled};
 
 /// Vendor ID da Seiko Epson.
 pub const VENDOR_ID: u16 = 0x04b8;
