@@ -1,89 +1,134 @@
-use eframe::egui::{self, Color32, CornerRadius, FontId, RichText, Stroke, TextStyle, Ui, vec2};
+//! Tema escuro próprio, igual em qualquer ambiente gráfico.
 
-pub const BLUE: Color32 = Color32::from_rgb(0x35, 0x84, 0xe4);
-pub const GREEN: Color32 = Color32::from_rgb(0x1f, 0x8a, 0x4c);
-pub const RED: Color32 = Color32::from_rgb(0xf0, 0x6a, 0x5d);
-pub const CROP: Color32 = Color32::from_rgb(0x2a, 0xa1, 0xd3);
-pub const SCAN_LINE: Color32 = Color32::from_rgb(0x40, 0xe0, 0xd8);
-pub const PANEL: Color32 = Color32::from_rgb(0x2a, 0x2a, 0x2a);
-pub const CANVAS: Color32 = Color32::from_rgb(0x18, 0x18, 0x18);
-const FIELD: Color32 = Color32::from_rgb(0x3a, 0x3a, 0x3a);
-const LINE: Color32 = Color32::from_rgb(0x42, 0x42, 0x42);
+use iced::theme::Palette;
+use iced::widget::{button, container, pick_list, progress_bar};
+use iced::{Background, Border, Color, Theme, border};
 
-/// Tema escuro próprio, igual em qualquer ambiente gráfico.
-pub fn apply(context: &egui::Context) {
-    context.set_theme(egui::Theme::Dark);
-    context.all_styles_mut(|style| {
-        for (text, size) in [
-            (TextStyle::Heading, 17.0),
-            (TextStyle::Body, 14.0),
-            (TextStyle::Button, 14.0),
-            (TextStyle::Small, 12.0),
-        ] {
-            style.text_styles.insert(text, FontId::proportional(size));
-        }
-        style.spacing.item_spacing = vec2(8.0, 7.0);
-        style.spacing.button_padding = vec2(10.0, 5.0);
-        style.spacing.interact_size.y = 28.0;
+pub const BLUE: Color = Color::from_rgb8(0x35, 0x84, 0xe4);
+pub const GREEN: Color = Color::from_rgb8(0x1f, 0x8a, 0x4c);
+pub const RED: Color = Color::from_rgb8(0xf0, 0x6a, 0x5d);
+pub const CROP: Color = Color::from_rgb8(0x2a, 0xa1, 0xd3);
+pub const SCAN_LINE: Color = Color::from_rgb8(0x40, 0xe0, 0xd8);
+pub const GLASS: Color = Color::from_rgb8(0xe1, 0xe1, 0xe1);
+pub const FAINT: Color = Color::from_rgb8(0xa8, 0xa8, 0xa8);
+const TEXT: Color = Color::from_rgb8(0xe0, 0xe0, 0xe0);
+const PANEL: Color = Color::from_rgb8(0x2a, 0x2a, 0x2a);
+const CANVAS: Color = Color::from_rgb8(0x18, 0x18, 0x18);
+const FIELD: Color = Color::from_rgb8(0x3a, 0x3a, 0x3a);
+pub const LINE: Color = Color::from_rgb8(0x42, 0x42, 0x42);
 
-        let visuals = &mut style.visuals;
-        visuals.panel_fill = PANEL;
-        visuals.window_fill = PANEL;
-        visuals.selection.bg_fill = BLUE;
-        visuals.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-        let widgets = &mut visuals.widgets;
-        widgets.noninteractive.bg_stroke = Stroke::new(1.0, LINE);
-        widgets.noninteractive.fg_stroke.color = Color32::from_gray(205);
-        widgets.inactive.weak_bg_fill = FIELD;
-        widgets.inactive.bg_fill = FIELD;
-        widgets.inactive.fg_stroke.color = Color32::from_gray(230);
-        for state in [
-            &mut widgets.noninteractive,
-            &mut widgets.inactive,
-            &mut widgets.hovered,
-            &mut widgets.active,
-            &mut widgets.open,
-        ] {
-            state.corner_radius = CornerRadius::same(6);
-        }
-    });
+const RADIUS: f32 = 6.0;
+
+pub fn dark() -> Theme {
+    Theme::custom(
+        "V39 II",
+        Palette {
+            background: PANEL,
+            text: TEXT,
+            primary: BLUE,
+            success: GREEN,
+            warning: Color::from_rgb8(0xe5, 0xa5, 0x0a),
+            danger: RED,
+        },
+    )
 }
 
-/// Botões lado a lado, em que só um fica marcado.
-pub fn segmented<T: Copy + PartialEq>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) {
-    ui.spacing_mut().item_spacing.x = 2.0;
-    ui.spacing_mut().button_padding.x = 2.0;
-    ui.columns(options.len(), |columns| {
-        for (ui, (option, label)) in columns.iter_mut().zip(options) {
-            let selected = value == option;
-            if ui
-                .add(wide_button(ui, label, None).selected(selected))
-                .clicked()
-            {
-                *value = *option;
-            }
+/// Botão de fundo `fill`; sem ele, cinza.
+pub fn filled(fill: Option<Color>) -> impl Fn(&Theme, button::Status) -> button::Style {
+    move |_, status| {
+        let base = fill.unwrap_or(FIELD);
+        let (background, text) = match status {
+            button::Status::Active => (base, TEXT),
+            button::Status::Hovered => (lighter(base, 0.08), Color::WHITE),
+            button::Status::Pressed => (lighter(base, -0.05), Color::WHITE),
+            // Marcado, mas travado durante a digitalização.
+            button::Status::Disabled if fill == Some(BLUE) => (BLUE.scale_alpha(0.45), FAINT),
+            button::Status::Disabled => (FIELD.scale_alpha(0.5), FAINT.scale_alpha(0.6)),
+        };
+        button::Style {
+            background: Some(background.into()),
+            text_color: if fill.is_some() && status == button::Status::Active {
+                Color::WHITE
+            } else {
+                text
+            },
+            border: border::rounded(RADIUS),
+            ..button::Style::default()
         }
-    });
-    ui.reset_style();
-}
-
-/// Botão da largura disponível, com o texto no centro.
-pub fn wide_button<'a>(ui: &Ui, text: &str, fill: Option<Color32>) -> egui::Button<'a> {
-    let mut label = RichText::new(text);
-    if fill.is_some() && ui.is_enabled() {
-        label = label.color(Color32::WHITE).strong();
-    }
-    let button = egui::Button::new((egui::Atom::grow(), label, egui::Atom::grow()))
-        .min_size(vec2(ui.available_width(), 30.0));
-    match fill {
-        Some(fill) if ui.is_enabled() => button.fill(fill),
-        _ => button,
     }
 }
 
-/// Bolinha de estado seguida do texto.
-pub fn status_dot(ui: &mut Ui, color: Color32, text: &str) {
-    let (rect, _) = ui.allocate_exact_size(vec2(9.0, 9.0), egui::Sense::hover());
-    ui.painter().circle_filled(rect.center(), 4.0, color);
-    ui.label(text);
+pub fn panel(_: &Theme) -> container::Style {
+    container::Style {
+        border: Border {
+            color: LINE,
+            width: 1.0,
+            ..Border::default()
+        },
+        ..container::background(PANEL)
+    }
+}
+
+pub fn canvas(_: &Theme) -> container::Style {
+    container::background(CANVAS)
+}
+
+/// Fundo que escurece a janela atrás de uma pergunta.
+pub fn backdrop(_: &Theme) -> container::Style {
+    container::background(Color::BLACK.scale_alpha(0.6))
+}
+
+/// Caixa de uma pergunta ou de uma dica.
+pub fn card(_: &Theme) -> container::Style {
+    container::Style {
+        border: Border {
+            color: LINE,
+            width: 1.0,
+            radius: RADIUS.into(),
+        },
+        ..container::background(PANEL)
+    }
+}
+
+/// Campo que não aceita cliques agora.
+pub fn field(_: &Theme) -> container::Style {
+    container::Style {
+        text_color: Some(FAINT),
+        border: border::rounded(RADIUS),
+        ..container::background(FIELD.scale_alpha(0.5))
+    }
+}
+
+/// Lista de opções, com a borda na cor `outline`.
+///
+/// Sem placa de vídeo, o Iced só redesenha direito o texto da lista quando a
+/// borda também muda. Por isso cada tipo de opção tem a sua.
+pub fn choice(outline: Color) -> impl Fn(&Theme, pick_list::Status) -> pick_list::Style {
+    move |_, status| pick_list::Style {
+        text_color: TEXT,
+        placeholder_color: TEXT,
+        handle_color: TEXT,
+        background: FIELD.into(),
+        border: Border {
+            color: match status {
+                pick_list::Status::Active => outline,
+                _ => FAINT,
+            },
+            width: 1.0,
+            radius: RADIUS.into(),
+        },
+    }
+}
+
+pub fn progress(cancelled: bool) -> impl Fn(&Theme) -> progress_bar::Style {
+    move |_| progress_bar::Style {
+        background: Background::Color(CANVAS),
+        bar: Background::Color(if cancelled { LINE } else { GREEN }),
+        border: border::rounded(RADIUS),
+    }
+}
+
+fn lighter(color: Color, amount: f32) -> Color {
+    let add = |channel: f32| (channel + amount).clamp(0.0, 1.0);
+    Color::from_rgb(add(color.r), add(color.g), add(color.b))
 }

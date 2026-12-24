@@ -1,10 +1,19 @@
-use eframe::egui::{Color32, ColorImage};
 use v39ii_core::{ColorMode, ScanSettings};
 
 /// Maior lado da imagem mostrada na janela.
 const MAX_SIDE: usize = 1600;
 /// Cor da parte que ainda não chegou.
-const EMPTY: Color32 = Color32::from_gray(225);
+const EMPTY: u8 = 225;
+/// Vermelho, verde, azul e opacidade.
+const RGBA: usize = 4;
+
+/// Pixels prontos para a tela, em RGBA.
+#[derive(Clone)]
+pub struct Pixels {
+    pub width: usize,
+    pub height: usize,
+    pub rgba: Vec<u8>,
+}
 
 /// Versão reduzida da imagem, montada enquanto as linhas chegam. Assim, a
 /// página de 1,7 GB em 2400 dpi nunca fica inteira na memória.
@@ -13,7 +22,7 @@ pub struct Thumbnail {
     bytes_per_line: usize,
     /// Lado do quadrado de pixels que vira um só.
     factor: usize,
-    image: ColorImage,
+    image: Pixels,
     /// Soma de cada cor nas linhas que ainda não completaram um quadrado.
     sums: Vec<[u32; 3]>,
     summed_lines: usize,
@@ -31,7 +40,11 @@ impl Thumbnail {
             mode: settings.mode,
             bytes_per_line: size.bytes_per_line,
             factor,
-            image: ColorImage::filled([width, height], EMPTY),
+            image: Pixels {
+                width,
+                height,
+                rgba: [EMPTY, EMPTY, EMPTY, 255].repeat(width * height),
+            },
             sums: vec![[0; 3]; width],
             summed_lines: 0,
             missing_lines: size.height,
@@ -66,7 +79,7 @@ impl Thumbnail {
         }
     }
 
-    pub fn image(&self) -> &ColorImage {
+    pub fn image(&self) -> &Pixels {
         &self.image
     }
 
@@ -74,13 +87,13 @@ impl Thumbnail {
     fn finish_row(&mut self) {
         let width = self.sums.len();
         let line_pixels = self.bytes_per_line / self.mode.bytes_per_pixel();
-        let row = &mut self.image.pixels[self.next_row * width..][..width];
-        for (column, (pixel, sum)) in row.iter_mut().zip(&mut self.sums).enumerate() {
+        let row = &mut self.image.rgba[self.next_row * width * RGBA..][..width * RGBA];
+        for (column, (pixel, sum)) in row.chunks_exact_mut(RGBA).zip(&mut self.sums).enumerate() {
             // O último quadrado da linha pode ser mais estreito.
             let columns = self.factor.min(line_pixels - column * self.factor);
             let count = (columns * self.summed_lines) as u32;
             let [r, g, b] = sum.map(|total| (total / count) as u8);
-            *pixel = Color32::from_rgb(r, g, b);
+            pixel.copy_from_slice(&[r, g, b, 255]);
             *sum = [0; 3];
         }
         self.summed_lines = 0;
@@ -106,15 +119,20 @@ mod tests {
         }
     }
 
+    fn pixel(image: &Pixels, index: usize) -> &[u8] {
+        &image.rgba[index * RGBA..][..RGBA]
+    }
+
     #[test]
     fn small_image_keeps_every_pixel() {
         let settings = settings(ColorMode::Color, 75, (1.0, 1.0));
         let mut thumbnail = Thumbnail::new(&settings);
         let line: Vec<u8> = [10, 20, 30].repeat(75);
         thumbnail.push(&line);
-        assert_eq!(thumbnail.image().size, [75, 75]);
-        assert_eq!(thumbnail.image().pixels[74], Color32::from_rgb(10, 20, 30));
-        assert_eq!(thumbnail.image().pixels[75], EMPTY);
+        let image = thumbnail.image();
+        assert_eq!((image.width, image.height), (75, 75));
+        assert_eq!(pixel(image, 74), [10, 20, 30, 255]);
+        assert_eq!(pixel(image, 75), [EMPTY, EMPTY, EMPTY, 255]);
     }
 
     #[test]
@@ -128,9 +146,9 @@ mod tests {
             thumbnail.push(&[value; 1801]);
         }
         let image = thumbnail.image();
-        assert_eq!(image.size, [901, 151]);
-        assert_eq!(image.pixels[0], Color32::from_gray(150));
-        assert_eq!(image.pixels[900], Color32::from_gray(150));
-        assert_eq!(image.pixels[901 * 151 - 1], Color32::from_gray(100));
+        assert_eq!((image.width, image.height), (901, 151));
+        assert_eq!(pixel(image, 0), [150, 150, 150, 255]);
+        assert_eq!(pixel(image, 900), [150, 150, 150, 255]);
+        assert_eq!(pixel(image, 901 * 151 - 1), [100, 100, 100, 255]);
     }
 }

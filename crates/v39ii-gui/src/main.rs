@@ -4,16 +4,19 @@ mod app;
 mod crop;
 mod job;
 mod output;
+mod stage;
 mod theme;
 mod thumbnail;
+mod view;
 
 use std::io;
 use std::process::ExitCode;
 
-use eframe::egui;
+use app::App;
+use iced::{Size, window};
 use tracing_subscriber::EnvFilter;
 
-/// Igual ao nome do arquivo `.desktop`, para o GNOME ligar a janela ao ícone.
+/// Igual ao nome do arquivo `.desktop`, para o sistema ligar a janela ao ícone.
 const APP_ID: &str = "v39ii-gui";
 
 fn main() -> ExitCode {
@@ -23,19 +26,25 @@ fn main() -> ExitCode {
         )
         .with_writer(io::stderr)
         .init();
+    output::remove_leftovers();
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default()
-            .with_app_id(APP_ID)
-            .with_inner_size([1180.0, 800.0])
-            .with_min_inner_size([820.0, 560.0]),
-        ..Default::default()
-    };
-    let result = eframe::run_native(
-        "Digitalizar · Epson V39 II",
-        options,
-        Box::new(|context| Ok(Box::new(app::App::new(&context.egui_ctx)))),
-    );
+    let result = iced::application(App::new, App::update, App::view)
+        .title("Digitalizar · Epson V39 II")
+        .theme(|_: &App| theme::dark())
+        .subscription(App::subscription)
+        .antialiasing(true)
+        .window(window::Settings {
+            size: Size::new(1180.0, 800.0),
+            min_size: Some(Size::new(820.0, 560.0)),
+            // Fechar passa pelo `App`, que não deixa o carro no meio do vidro.
+            exit_on_close_request: false,
+            platform_specific: window::settings::PlatformSpecific {
+                application_id: APP_ID.to_owned(),
+                ..Default::default()
+            },
+            ..Default::default()
+        })
+        .run();
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

@@ -1,6 +1,6 @@
 //! Área de recorte sobre o vidro, em milímetros.
 
-use eframe::egui::{Pos2, Rect, pos2, vec2};
+use iced::{Point, Rectangle, Size};
 use v39ii_core::{Area, MAX_HEIGHT_MM, MAX_WIDTH_MM};
 
 /// Menor recorte, em milímetros.
@@ -17,16 +17,16 @@ pub const SIZES: [(&str, f64, f64); 4] = [
 ];
 
 /// Ponto do vidro: distância da esquerda e do topo.
-type Point = (f64, f64);
+type Place = (f64, f64);
 
 /// O que o mouse está arrastando.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Grab {
     /// Um canto. Guarda o oposto, que fica parado. Vale também para um recorte
     /// novo, que começa como um canto.
-    Corner(Point),
+    Corner(Place),
     /// O recorte inteiro. Guarda a distância do mouse ao canto de cima.
-    Move(Point),
+    Move(Place),
 }
 
 /// Recorte de um tamanho pronto no canto de origem do vidro.
@@ -49,7 +49,7 @@ pub fn name(area: Area) -> Option<&'static str> {
 }
 
 /// Decide o que pegar quando o botão do mouse desce em `at`.
-pub fn grab(glass: Rect, crop: Option<Area>, at: Pos2) -> Grab {
+pub fn grab(glass: Rectangle, crop: Option<Area>, at: Point) -> Grab {
     let point = to_mm(glass, at);
     let Some(area) = crop else {
         return Grab::Corner(point);
@@ -73,7 +73,7 @@ pub fn grab(glass: Rect, crop: Option<Area>, at: Pos2) -> Grab {
 }
 
 /// Recorte depois de arrastar até `to`, sempre dentro do vidro.
-pub fn drag(glass: Rect, crop: Option<Area>, grab: Grab, to: Pos2) -> Area {
+pub fn drag(glass: Rectangle, crop: Option<Area>, grab: Grab, to: Point) -> Area {
     let (x, y) = to_mm(glass, to);
     match (grab, crop) {
         (Grab::Move((dx, dy)), Some(area)) => {
@@ -102,25 +102,24 @@ pub fn is_too_small(area: Area) -> bool {
 }
 
 /// Onde o recorte aparece na tela.
-pub fn rect(glass: Rect, area: Area) -> Rect {
-    Rect::from_min_max(
-        to_screen(glass, (area.left, area.top)),
-        to_screen(glass, (area.right, area.bottom)),
-    )
+pub fn rect(glass: Rectangle, area: Area) -> Rectangle {
+    let from = to_screen(glass, (area.left, area.top));
+    let to = to_screen(glass, (area.right, area.bottom));
+    Rectangle::new(from, Size::new(to.x - from.x, to.y - from.y))
 }
 
-fn to_mm(glass: Rect, at: Pos2) -> Point {
-    let at = glass.clamp(at);
-    (
-        f64::from((at.x - glass.min.x) / glass.width()) * MAX_WIDTH_MM,
-        f64::from((at.y - glass.min.y) / glass.height()) * MAX_HEIGHT_MM,
-    )
+fn to_mm(glass: Rectangle, at: Point) -> Place {
+    let across = f64::from((at.x - glass.x) / glass.width).clamp(0.0, 1.0);
+    let down = f64::from((at.y - glass.y) / glass.height).clamp(0.0, 1.0);
+    (across * MAX_WIDTH_MM, down * MAX_HEIGHT_MM)
 }
 
 #[allow(clippy::cast_possible_truncation)]
-fn to_screen(glass: Rect, (x, y): Point) -> Pos2 {
-    let size = vec2(glass.width(), glass.height());
-    glass.min + pos2((x / MAX_WIDTH_MM) as f32, (y / MAX_HEIGHT_MM) as f32).to_vec2() * size
+fn to_screen(glass: Rectangle, (x, y): Place) -> Point {
+    Point::new(
+        glass.x + (x / MAX_WIDTH_MM) as f32 * glass.width,
+        glass.y + (y / MAX_HEIGHT_MM) as f32 * glass.height,
+    )
 }
 
 #[cfg(test)]
@@ -128,10 +127,10 @@ mod tests {
     use super::*;
 
     /// Um ponto da tela por milímetro.
-    fn glass() -> Rect {
-        Rect::from_min_size(
-            pos2(100.0, 50.0),
-            vec2(MAX_WIDTH_MM as f32, MAX_HEIGHT_MM as f32),
+    fn glass() -> Rectangle {
+        Rectangle::new(
+            Point::new(100.0, 50.0),
+            Size::new(MAX_WIDTH_MM as f32, MAX_HEIGHT_MM as f32),
         )
     }
 
@@ -144,17 +143,17 @@ mod tests {
 
     #[test]
     fn drawing_backwards_and_outside_gives_a_valid_area() {
-        let grab = grab(glass(), None, pos2(150.0, 100.0));
-        let area = drag(glass(), None, grab, pos2(0.0, 0.0));
+        let grab = grab(glass(), None, Point::new(150.0, 100.0));
+        let area = drag(glass(), None, grab, Point::new(0.0, 0.0));
         close(area, [0.0, 0.0, 50.0, 50.0]);
     }
 
     #[test]
     fn moving_keeps_the_size_and_stops_at_the_edge() {
         let crop = Some(sized(85.6, 54.0));
-        let grab = grab(glass(), crop, pos2(140.0, 80.0));
+        let grab = grab(glass(), crop, Point::new(140.0, 80.0));
         assert!(matches!(grab, Grab::Move(_)));
-        let area = drag(glass(), crop, grab, pos2(9999.0, 85.0));
+        let area = drag(glass(), crop, grab, Point::new(9999.0, 85.0));
         close(area, [130.3, 5.0, 215.9, 59.0]);
         assert_eq!(name(area), Some("Cartão"));
     }
@@ -162,10 +161,10 @@ mod tests {
     #[test]
     fn dragging_a_corner_keeps_the_opposite_one() {
         let crop = Some(sized(100.0, 100.0));
-        let grab = grab(glass(), crop, pos2(203.0, 148.0));
+        let grab = grab(glass(), crop, Point::new(203.0, 148.0));
         assert_eq!(grab, Grab::Corner((0.0, 0.0)));
         close(
-            drag(glass(), crop, grab, pos2(180.0, 170.0)),
+            drag(glass(), crop, grab, Point::new(180.0, 170.0)),
             [0.0, 0.0, 80.0, 120.0],
         );
     }

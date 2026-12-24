@@ -5,14 +5,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use eframe::egui::{self, ColorImage};
 use v39ii_core::{
     Error, Event, Firmware, PngFile, ScanSettings, SimulatedScan, create_png, find_scanners,
     simulation_enabled,
 };
 
 use crate::output::TempImage;
-use crate::thumbnail::Thumbnail;
+use crate::thumbnail::{Pixels, Thumbnail};
 
 /// Blocos da imagem à espera do disco. Cada um tem até 256 KB.
 const QUEUED_BLOCKS: usize = 256;
@@ -61,7 +60,7 @@ pub struct Progress {
 
 impl Job {
     /// Começa a digitalizar. Com `save`, guarda também o PNG.
-    pub fn start(settings: ScanSettings, save: bool, context: egui::Context) -> Self {
+    pub fn start(settings: ScanSettings, save: bool) -> Self {
         let shared = Arc::new(Shared {
             cancelled: AtomicBool::new(false),
             state: Mutex::new(State {
@@ -75,7 +74,6 @@ impl Job {
         thread::spawn(move || {
             let finished = run(&settings, save, &worker);
             let _ = sender.send(finished);
-            context.request_repaint();
         });
         Self {
             settings,
@@ -119,7 +117,7 @@ impl Job {
     }
 
     /// Imagem até agora, se chegou algo novo desde a última chamada.
-    pub fn new_image(&mut self) -> Option<ColorImage> {
+    pub fn new_image(&mut self) -> Option<Pixels> {
         let state = self.shared.state();
         if state.received == self.shown_bytes {
             return None;

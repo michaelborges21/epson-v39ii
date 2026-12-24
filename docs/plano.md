@@ -56,7 +56,7 @@ O `v39ii.conf` foi dispensado: o firmware é procurado em `~/v39ii-firmware` e n
 - **`nusb` em vez de `rusb`:** não depende da libusb, permite várias transferências na fila e cancela as pendentes.
 - **Transporte atrás do trait `Transport`**: os testes usam capturas gravadas, e trocar de biblioteca afeta um só arquivo.
 - **Imagem em fluxo de linhas:** um A4 colorido a 4800 dpi tem 6,87 GB. Nunca guarde a página inteira na memória.
-- **Janela com `egui`:** toda em Rust, sem instalar bibliotecas de desenvolvimento. Ela fala direto com o `v39ii-core`, sem passar pelo SANE, e por isso mostra os erros com a dica.
+- **Janela com Iced:** escolha do dono. Toda em Rust, em X11 e Wayland, sem depender do ambiente gráfico. Ela fala direto com o `v39ii-core`, sem passar pelo SANE, e por isso mostra os erros com a dica.
 
 ## Regras do SANE para o backend
 
