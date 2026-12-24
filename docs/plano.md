@@ -46,7 +46,8 @@ O `v39ii.conf` foi dispensado: o firmware é procurado em `~/v39ii-firmware` e n
 
 ### 5. Interface gráfica
 
-- Sem terminal, a pessoa faz a prévia, escolhe a área, digitaliza e salva um PNG.
+- A janela segue o desenho do dono: os mesmos campos, com os mesmos valores, cores e medidas.
+- Sem terminal, a pessoa faz a prévia, escolhe a área, digitaliza várias páginas e salva em PDF, PNG, JPEG ou JPEG XL.
 - O progresso aparece durante toda a varredura, inclusive nos 7 minutos de 2400 dpi.
 - Cancelar ou fechar no meio devolve o carro à origem, e a varredura seguinte funciona.
 - Nenhuma imagem se perde sem aviso.
@@ -56,6 +57,8 @@ O `v39ii.conf` foi dispensado: o firmware é procurado em `~/v39ii-firmware` e n
 - **`nusb` em vez de `rusb`:** não depende da libusb, permite várias transferências na fila e cancela as pendentes.
 - **Transporte atrás do trait `Transport`**: os testes usam capturas gravadas, e trocar de biblioteca afeta um só arquivo.
 - **Imagem em fluxo de linhas:** um A4 colorido a 4800 dpi tem 6,87 GB. Nunca guarde a página inteira na memória.
+- **Bibliotecas de imagem com licença livre:** `pdf-writer`, `jpeg-encoder` e `zune-jpegxl`. O JPEG XL com perdas ficou de fora: `jpegxl-rs` é GPL-3 e `jxl-encoder` é AGPL, e a licença do repositório ainda não foi escolhida.
+- **OCR com o programa `tesseract`:** roda à parte e é opcional.
 - **Janela com Iced:** escolha do dono. Toda em Rust, em X11 e Wayland, sem depender do ambiente gráfico. Ela fala direto com o `v39ii-core`, sem passar pelo SANE, e por isso mostra os erros com a dica.
 
 ## Regras do SANE para o backend

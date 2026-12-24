@@ -5,12 +5,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use iced::widget::image::Allocation;
 use v39ii_core::{
     Error, Event, Firmware, PngFile, ScanSettings, SimulatedScan, create_png, find_scanners,
     simulation_enabled,
 };
 
 use crate::output::TempImage;
+use crate::raster::{Analysis, Raster};
+use crate::settings::{Tone, Work};
 use crate::thumbnail::{Pixels, Thumbnail};
 
 /// Blocos da imagem à espera do disco. Cada um tem até 256 KB.
@@ -24,11 +27,33 @@ pub struct Job {
     shown_bytes: usize,
 }
 
+/// Digitalização em andamento, com o que a pessoa pediu.
+pub struct Running {
+    pub job: Job,
+    pub is_preview: bool,
+    pub work: Work,
+    pub tone: Tone,
+    pub dpi: u16,
+    /// Imagem parcial.
+    pub picture: Option<Allocation>,
+    /// Uma imagem está a caminho da placa de vídeo.
+    pub uploading: bool,
+    /// Já acabou, mas falta mostrar a última parte da imagem.
+    pub finished: Option<Result<Finished, Failure>>,
+}
+
 /// Como terminou uma digitalização sem erro.
 pub enum Finished {
-    /// Sem arquivo quando era só a prévia.
-    Complete(Option<TempImage>),
+    Complete(Scanned),
     Cancelled,
+}
+
+pub struct Scanned {
+    /// Vazio quando era só a prévia.
+    pub file: Option<TempImage>,
+    /// Imagem reduzida, para os ajustes na janela.
+    pub thumbnail: Raster,
+    pub analysis: Analysis,
 }
 
 /// Erro pronto para mostrar.
@@ -61,14 +86,7 @@ pub struct Progress {
 impl Job {
     /// Começa a digitalizar. Com `save`, guarda também o PNG.
     pub fn start(settings: ScanSettings, save: bool) -> Self {
-        let shared = Arc::new(Shared {
-            cancelled: AtomicBool::new(false),
-            state: Mutex::new(State {
-                thumbnail: Thumbnail::new(&settings),
-                received: 0,
-                image_started: None,
-            }),
-        });
+        let shared = Arc::new(Shared::new(&settings));
         let (sender, result) = channel();
         let worker = Arc::clone(&shared);
         thread::spawn(move || {
@@ -78,6 +96,18 @@ impl Job {
         Self {
             settings,
             shared,
+            result,
+            shown_bytes: 0,
+        }
+    }
+
+    /// Digitalização que nunca anda, para os testes.
+    #[cfg(test)]
+    pub fn idle(settings: ScanSettings) -> Self {
+        let (_, result) = channel();
+        Self {
+            settings,
+            shared: Arc::new(Shared::new(&settings)),
             result,
             shown_bytes: 0,
         }
@@ -137,6 +167,17 @@ fn progress(received: usize, total: usize, elapsed: Duration) -> Progress {
 }
 
 impl Shared {
+    fn new(settings: &ScanSettings) -> Self {
+        Self {
+            cancelled: AtomicBool::new(false),
+            state: Mutex::new(State {
+                thumbnail: Thumbnail::new(settings),
+                received: 0,
+                image_started: None,
+            }),
+        }
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -194,7 +235,12 @@ fn run(settings: &ScanSettings, save: bool, shared: &Shared) -> Result<Finished,
         return Ok(Finished::Cancelled);
     }
     written.map_err(|error| Failure::disk(&error))?;
-    Ok(Finished::Complete(file))
+    let thumbnail = Raster::from_pixels(shared.state().thumbnail.image());
+    Ok(Finished::Complete(Scanned {
+        file,
+        analysis: Analysis::of(&thumbnail),
+        thumbnail,
+    }))
 }
 
 /// Um erro de disco não interrompe o scanner no meio: a fila continua andando,
@@ -267,14 +313,7 @@ mod tests {
             ..ScanSettings::default()
         };
         settings.area.bottom = 5.0;
-        let shared = Shared {
-            cancelled: AtomicBool::new(false),
-            state: Mutex::new(State {
-                thumbnail: Thumbnail::new(&settings),
-                received: 0,
-                image_started: None,
-            }),
-        };
+        let shared = Shared::new(&settings);
         let path = std::env::temp_dir().join(format!("v39ii-gui-{}.png", std::process::id()));
         let png = create_png(&path, &settings).unwrap();
         let (sender, receiver) = channel();

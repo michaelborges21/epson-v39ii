@@ -1,3 +1,4 @@
+use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::{env, fs, io, process};
 
@@ -10,36 +11,23 @@ const PREFIX: &str = "digitalizacao-";
 pub struct TempImage(PathBuf);
 
 impl TempImage {
-    /// Escolhe um nome livre. Não cria o arquivo.
+    /// Cria um arquivo vazio com um nome livre.
     pub fn new() -> io::Result<Self> {
         let folder = cache_folder()?;
         fs::create_dir_all(&folder)?;
-        let path = (1..)
-            .map(|number| folder.join(format!("{PREFIX}{}-{number}.png", process::id())))
-            .find(|path| !path.exists())
-            .ok_or_else(|| io::Error::other("sem nome livre na pasta de cache"))?;
-        Ok(Self(path))
+        for number in 1.. {
+            let path = folder.join(format!("{PREFIX}{}-{number}.png", process::id()));
+            match File::create_new(&path) {
+                Ok(_) => return Ok(Self(path)),
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(io::Error::other("sem nome livre na pasta de cache"))
     }
 
     pub fn path(&self) -> &Path {
         &self.0
-    }
-
-    /// Leva a imagem ao destino. Se falhar, a imagem continua aqui.
-    pub fn save(&self, destination: &Path) -> io::Result<()> {
-        if fs::rename(&self.0, destination).is_ok() {
-            return Ok(());
-        }
-        // Outro disco: copia ao lado e só então troca o nome, para nunca deixar
-        // um arquivo pela metade com o nome escolhido.
-        let mut partial = destination.as_os_str().to_owned();
-        partial.push(format!(".{}.part", process::id()));
-        let partial = PathBuf::from(partial);
-        let copied = fs::copy(&self.0, &partial).and_then(|_| fs::rename(&partial, destination));
-        if copied.is_err() {
-            let _ = fs::remove_file(&partial);
-        }
-        copied
     }
 }
 
@@ -76,37 +64,84 @@ fn cache_folder() -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::other("a pasta pessoal não foi encontrada"))
 }
 
-/// Pasta sugerida na primeira vez.
+/// Pasta das digitalizações. Só é criada na hora de salvar.
 pub fn default_folder() -> PathBuf {
     let home = env::home_dir().unwrap_or_default();
-    ["Imagens", "Pictures"]
+    ["Documentos", "Documents"]
         .map(|name| home.join(name))
         .into_iter()
         .find(|path| path.is_dir())
         .unwrap_or(home)
+        .join("Digitalizações")
 }
 
-/// Primeiro nome livre na pasta: `digitalizacao-1.png`, `digitalizacao-2.png`…
-pub fn suggested_name(folder: &Path) -> String {
+/// Onde ficam os perfis alterados.
+pub fn config_folder() -> io::Result<PathBuf> {
+    env::var_os("XDG_CONFIG_HOME")
+        .map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(|| env::home_dir().map(|home| home.join(".config")))
+        .map(|config| config.join("v39ii-gui"))
+        .ok_or_else(|| io::Error::other("a pasta pessoal não foi encontrada"))
+}
+
+/// Troca a pasta pessoal por `~`.
+pub fn short_path(path: &Path) -> String {
+    match env::home_dir().and_then(|home| path.strip_prefix(home).ok().map(Path::to_owned)) {
+        Some(rest) => Path::new("~").join(rest).display().to_string(),
+        None => path.display().to_string(),
+    }
+}
+
+/// Primeiro caminho livre na pasta: `digitalizacao-1.pdf`, `digitalizacao-2.pdf`…
+pub fn free_path(folder: &Path, extension: &str) -> PathBuf {
     (1..)
-        .map(|number| format!("{PREFIX}{number}.png"))
-        .find(|name| !folder.join(name).exists())
+        .map(|number| folder.join(format!("{PREFIX}{number}.{extension}")))
+        .find(|path| !path.exists())
         .unwrap_or_default()
 }
 
-/// Garante a extensão `.png`.
+/// `nota.png`, `nota-2.png`, `nota-3.png`… para as páginas de um documento.
+pub fn numbered(path: &Path, number: usize) -> PathBuf {
+    if number == 1 {
+        return path.to_owned();
+    }
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let extension = path.extension().unwrap_or_default().to_string_lossy();
+    path.with_file_name(format!("{stem}-{number}.{extension}"))
+}
+
+/// Escreve ao lado e só então troca o nome, para nunca deixar um arquivo pela
+/// metade com o nome escolhido.
+pub fn write_whole(
+    destination: &Path,
+    write: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut partial = destination.as_os_str().to_owned();
+    partial.push(format!(".{}.part", process::id()));
+    let partial = PathBuf::from(partial);
+    let written = write(&partial).and_then(|()| fs::rename(&partial, destination));
+    if written.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    written
+}
+
+/// Garante a extensão do formato.
 ///
 /// O diálogo só confirma a troca do nome que a pessoa digitou. Se o nome com a
 /// extensão já existir, recusa em vez de apagar o arquivo sem perguntar.
-pub fn with_extension(chosen: PathBuf) -> Result<PathBuf, String> {
-    if chosen
-        .extension()
-        .is_some_and(|extension| extension.eq_ignore_ascii_case("png"))
-    {
+pub fn with_extension(chosen: PathBuf, extension: &str) -> Result<PathBuf, String> {
+    let same = |found: &std::ffi::OsStr| {
+        found.eq_ignore_ascii_case(extension)
+            || (extension == "jpg" && found.eq_ignore_ascii_case("jpeg"))
+    };
+    if chosen.extension().is_some_and(same) {
         return Ok(chosen);
     }
     let mut name = chosen.into_os_string();
-    name.push(".png");
+    name.push(".");
+    name.push(extension);
     let path = PathBuf::from(name);
     if path.exists() {
         return Err(format!("{} já existe. Escolha outro nome.", path.display()));
@@ -128,35 +163,34 @@ mod tests {
     #[test]
     fn suggests_a_free_name_and_never_replaces_silently() {
         let folder = folder("nomes");
-        assert_eq!(suggested_name(&folder), "digitalizacao-1.png");
-        fs::write(folder.join("digitalizacao-1.png"), "").unwrap();
-        assert_eq!(suggested_name(&folder), "digitalizacao-2.png");
+        let first = folder.join("digitalizacao-1.pdf");
+        assert_eq!(free_path(&folder, "pdf"), first);
+        fs::write(&first, "").unwrap();
+        assert_eq!(
+            free_path(&folder, "pdf"),
+            folder.join("digitalizacao-2.pdf")
+        );
 
-        assert!(with_extension(folder.join("digitalizacao-1")).is_err());
-        assert_eq!(
-            with_extension(folder.join("a.PNG")).unwrap(),
-            folder.join("a.PNG")
-        );
-        assert_eq!(
-            with_extension(folder.join("nota.v2")).unwrap(),
-            folder.join("nota.v2.png")
-        );
+        assert!(with_extension(folder.join("digitalizacao-1"), "pdf").is_err());
+        let accepted = |name: &str, extension| with_extension(folder.join(name), extension);
+        assert_eq!(accepted("a.JPEG", "jpg").unwrap(), folder.join("a.JPEG"));
+        assert_eq!(accepted("b.v2", "png").unwrap(), folder.join("b.v2.png"));
+        assert_eq!(numbered(&first, 3), folder.join("digitalizacao-1-3.pdf"));
         fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
-    fn failed_save_keeps_the_image() {
+    fn failed_write_leaves_nothing_behind() {
         let folder = folder("salvar");
-        let image = TempImage(folder.join("origem.png"));
-        fs::write(image.path(), "imagem").unwrap();
-
-        assert!(image.save(&folder.join("não existe/a.png")).is_err());
-        assert!(image.path().exists());
-
-        let destination = folder.join("destino.png");
-        image.save(&destination).unwrap();
-        drop(image);
-        assert_eq!(fs::read(&destination).unwrap(), b"imagem");
+        let destination = folder.join("a.pdf");
+        let failed = write_whole(&destination, |path| {
+            fs::write(path, "metade")?;
+            Err(io::Error::other("disco cheio"))
+        });
+        assert!(failed.is_err());
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+        write_whole(&destination, |path| fs::write(path, "tudo")).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"tudo");
         fs::remove_dir_all(folder).unwrap();
     }
 }

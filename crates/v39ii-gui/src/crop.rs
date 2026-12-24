@@ -8,13 +8,9 @@ const MIN_MM: f64 = 5.0;
 /// Distância do canto, em pontos da tela, que ainda o pega.
 const CORNER_REACH: f32 = 12.0;
 
-/// Tamanhos prontos, em milímetros.
-pub const SIZES: [(&str, f64, f64); 4] = [
-    ("A4", 210.0, 297.0),
-    ("Carta", 215.9, 279.4),
-    ("A5", 148.0, 210.0),
-    ("Cartão", 85.6, 54.0),
-];
+/// Um recorte que cobre mais do que isto do vidro mal teria para onde ir. Nele,
+/// arrastar por dentro desenha outro em vez de mover.
+const ALMOST_WHOLE: f64 = 0.85;
 
 /// Ponto do vidro: distância da esquerda e do topo.
 type Place = (f64, f64);
@@ -27,25 +23,6 @@ pub enum Grab {
     Corner(Place),
     /// O recorte inteiro. Guarda a distância do mouse ao canto de cima.
     Move(Place),
-}
-
-/// Recorte de um tamanho pronto no canto de origem do vidro.
-pub fn sized(width: f64, height: f64) -> Area {
-    Area {
-        left: 0.0,
-        top: 0.0,
-        right: width,
-        bottom: height,
-    }
-}
-
-/// Nome do tamanho pronto com essas medidas.
-pub fn name(area: Area) -> Option<&'static str> {
-    let (width, height) = (area.right - area.left, area.bottom - area.top);
-    SIZES
-        .iter()
-        .find(|(_, w, h)| (w - width).abs() < 0.1 && (h - height).abs() < 0.1)
-        .map(|(name, ..)| *name)
 }
 
 /// Decide o que pegar quando o botão do mouse desce em `at`.
@@ -65,7 +42,7 @@ pub fn grab(glass: Rectangle, crop: Option<Area>, at: Point) -> Grab {
         .find(|(corner, _)| to_screen(glass, *corner).distance(at) <= CORNER_REACH);
     if let Some((_, opposite)) = near {
         Grab::Corner(*opposite)
-    } else if rect(glass, area).contains(at) {
+    } else if rect(glass, area).contains(at) && !is_almost_whole(area) {
         Grab::Move((point.0 - area.left, point.1 - area.top))
     } else {
         Grab::Corner(point)
@@ -101,6 +78,11 @@ pub fn is_too_small(area: Area) -> bool {
     area.right - area.left < MIN_MM || area.bottom - area.top < MIN_MM
 }
 
+fn is_almost_whole(area: Area) -> bool {
+    let covered = (area.right - area.left) * (area.bottom - area.top);
+    covered > ALMOST_WHOLE * MAX_WIDTH_MM * MAX_HEIGHT_MM
+}
+
 /// Onde o recorte aparece na tela.
 pub fn rect(glass: Rectangle, area: Area) -> Rectangle {
     let from = to_screen(glass, (area.left, area.top));
@@ -134,6 +116,15 @@ mod tests {
         )
     }
 
+    fn sized(width: f64, height: f64) -> Area {
+        Area {
+            left: 0.0,
+            top: 0.0,
+            right: width,
+            bottom: height,
+        }
+    }
+
     fn close(a: Area, b: [f64; 4]) {
         let a = [a.left, a.top, a.right, a.bottom];
         for (a, b) in a.iter().zip(b) {
@@ -155,7 +146,13 @@ mod tests {
         assert!(matches!(grab, Grab::Move(_)));
         let area = drag(glass(), crop, grab, Point::new(9999.0, 85.0));
         close(area, [130.3, 5.0, 215.9, 59.0]);
-        assert_eq!(name(area), Some("Cartão"));
+    }
+
+    #[test]
+    fn dragging_inside_a_whole_page_draws_a_new_crop() {
+        let crop = Some(sized(210.0, 297.0));
+        let grab = grab(glass(), crop, Point::new(150.0, 100.0));
+        assert!(matches!(grab, Grab::Corner(_)));
     }
 
     #[test]

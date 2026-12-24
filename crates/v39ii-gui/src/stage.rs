@@ -8,9 +8,10 @@ use iced::{Element, Fill, Point, Rectangle, Renderer, Size, Theme, Vector, mouse
 use v39ii_core::{Area, MAX_HEIGHT_MM, MAX_WIDTH_MM};
 
 use crate::crop::{self, Grab};
+use crate::settings::Paper;
 use crate::theme;
 
-const MAX_ZOOM: f32 = 8.0;
+pub const MAX_ZOOM: f32 = 8.0;
 /// Espaço em volta da imagem.
 const MARGIN: f32 = 16.0;
 /// Quanto uma volta da roda do mouse anda ou aproxima.
@@ -43,6 +44,11 @@ impl Viewpoint {
             zoom,
             offset: self.offset * (zoom / self.zoom),
         }
+    }
+
+    /// Aproximação exata, em torno do centro.
+    pub fn at_zoom(self, zoom: f32) -> Self {
+        self.zoomed(zoom / self.zoom)
     }
 
     /// Aproxima sem tirar do lugar o ponto a `from_center` do centro.
@@ -182,7 +188,8 @@ pub struct Pointer {
 
 #[derive(Clone, Copy)]
 enum Drag {
-    Crop(Grab),
+    /// Guarda também o recorte de antes, para desfazer um clique sem querer.
+    Crop(Grab, Option<Area>),
     /// Guarda a última posição do mouse.
     Pan(Point),
 }
@@ -203,7 +210,7 @@ impl canvas::Program<Gesture> for Overlay<'_> {
             let viewpoint = viewpoint.limited(bounds.size(), stage.image_size());
             Some(Action::publish(Gesture::Look(viewpoint)).and_capture())
         };
-        if !stage.editable && matches!(pointer.drag, Some(Drag::Crop(_))) {
+        if !stage.editable && matches!(pointer.drag, Some(Drag::Crop(..))) {
             pointer.drag = None;
         }
         match event {
@@ -216,7 +223,7 @@ impl canvas::Program<Gesture> for Overlay<'_> {
                 if !stage.is_glass {
                     pointer.drag = Some(Drag::Pan(at));
                 } else if stage.editable {
-                    pointer.drag = Some(Drag::Crop(crop::grab(glass, stage.crop, at)));
+                    pointer.drag = Some(Drag::Crop(crop::grab(glass, stage.crop, at), stage.crop));
                 }
                 Some(Action::capture())
             }
@@ -224,7 +231,7 @@ impl canvas::Program<Gesture> for Overlay<'_> {
                 // Continua valendo com o mouse fora da área.
                 let at = cursor.position_from(bounds.position())?;
                 match pointer.drag? {
-                    Drag::Crop(grab) => {
+                    Drag::Crop(grab, _) => {
                         let area = crop::drag(glass, stage.crop, grab, at);
                         Some(Action::publish(Gesture::Crop(Some(area))).and_capture())
                     }
@@ -236,8 +243,10 @@ impl canvas::Program<Gesture> for Overlay<'_> {
             }
             Event::Mouse(mouse::Event::ButtonReleased(mouse::Button::Left)) => {
                 match pointer.drag.take()? {
-                    Drag::Crop(Grab::Corner(_)) if stage.crop.is_none_or(crop::is_too_small) => {
-                        Some(Action::publish(Gesture::Crop(None)).and_capture())
+                    Drag::Crop(Grab::Corner(_), before)
+                        if stage.crop.is_none_or(crop::is_too_small) =>
+                    {
+                        Some(Action::publish(Gesture::Crop(before)).and_capture())
                     }
                     _ => Some(Action::capture()),
                 }
@@ -279,7 +288,8 @@ impl canvas::Program<Gesture> for Overlay<'_> {
                 } else {
                     theme::FAINT
                 },
-                size: 15.0.into(),
+                size: 12.0.into(),
+                font: theme::FONT,
                 align_x: text::Alignment::Center,
                 align_y: Vertical::Center,
                 ..Text::default()
@@ -306,8 +316,8 @@ impl canvas::Program<Gesture> for Overlay<'_> {
         let hovered = cursor.position_in(bounds);
         match (pointer.drag, hovered) {
             (Some(Drag::Pan(_)), _) => mouse::Interaction::Grabbing,
-            (Some(Drag::Crop(Grab::Move(_))), _) => mouse::Interaction::Move,
-            (Some(Drag::Crop(Grab::Corner(_))), _) => mouse::Interaction::Crosshair,
+            (Some(Drag::Crop(Grab::Move(_), _)), _) => mouse::Interaction::Move,
+            (Some(Drag::Crop(Grab::Corner(_), _)), _) => mouse::Interaction::Crosshair,
             (None, Some(_)) if !stage.is_glass => mouse::Interaction::Grab,
             (None, Some(at)) if stage.editable => {
                 match crop::grab(stage.place(bounds.size()), stage.crop, at) {
@@ -360,7 +370,7 @@ fn draw_crop(frame: &mut Frame, glass: Rectangle, area: Area) {
         &Path::rectangle(chosen.position(), chosen.size()),
         Stroke {
             line_dash: canvas::LineDash {
-                segments: &[7.0, 4.0],
+                segments: &[5.0, 2.5],
                 offset: 0,
             },
             ..Stroke::default().with_color(theme::CROP).with_width(2.0)
@@ -372,7 +382,7 @@ fn draw_crop(frame: &mut Frame, glass: Rectangle, area: Area) {
         Point::new(right, bottom),
         Point::new(chosen.x, bottom),
     ] {
-        for (side, color) in [(12.0, iced::Color::WHITE), (9.0, theme::CROP)] {
+        for (side, color) in [(11.0, iced::Color::WHITE), (8.5, theme::CROP)] {
             frame.fill_rectangle(
                 corner - Vector::new(side / 2.0, side / 2.0),
                 Size::new(side, side),
@@ -381,18 +391,21 @@ fn draw_crop(frame: &mut Frame, glass: Rectangle, area: Area) {
         }
     }
 
-    let name = crop::name(area).map_or(String::new(), |name| format!(" ({name})"));
+    let name = match Paper::of(area) {
+        Paper::Free => String::new(),
+        paper => format!(" ({})", paper.name()),
+    };
     let label = format!(
-        "{:.0} × {:.0} mm{name}",
+        "Recorte livre: {:.0} × {:.0} mm{name}",
         area.right - area.left,
         area.bottom - area.top
     );
-    // O Iced não mede o texto do desenho; 7,5 pontos por letra bastam.
+    // O Iced não mede o texto do desenho; esta média por letra basta.
     #[allow(clippy::cast_precision_loss)]
-    let width = label.chars().count() as f32 * 7.5 + 12.0;
+    let width = label.chars().count() as f32 * 4.9 + 11.0;
     let tag = Rectangle::new(
-        chosen.position() + Vector::new(9.0, 9.0),
-        Size::new(width, 22.0),
+        chosen.position() + Vector::new(6.0, 6.0),
+        Size::new(width, 20.0),
     );
     frame.fill(
         &Path::rounded_rectangle(tag.position(), tag.size(), 3.0.into()),
@@ -402,7 +415,8 @@ fn draw_crop(frame: &mut Frame, glass: Rectangle, area: Area) {
         content: label,
         position: tag.center(),
         color: iced::Color::WHITE,
-        size: 13.0.into(),
+        size: 10.3.into(),
+        font: theme::FONT,
         align_x: text::Alignment::Center,
         align_y: Vertical::Center,
         ..Text::default()

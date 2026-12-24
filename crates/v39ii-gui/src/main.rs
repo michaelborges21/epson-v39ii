@@ -2,8 +2,14 @@
 
 mod app;
 mod crop;
+mod drawings;
+mod export;
 mod job;
+mod ocr;
 mod output;
+mod pages;
+mod raster;
+mod settings;
 mod stage;
 mod theme;
 mod thumbnail;
@@ -13,7 +19,8 @@ use std::io;
 use std::process::ExitCode;
 
 use app::App;
-use iced::{Size, window};
+use iced::theme::Style;
+use iced::{Color, Size, window};
 use tracing_subscriber::EnvFilter;
 
 /// Igual ao nome do arquivo `.desktop`, para o sistema ligar a janela ao ícone.
@@ -29,13 +36,26 @@ fn main() -> ExitCode {
     output::remove_leftovers();
 
     let result = iced::application(App::new, App::update, App::view)
-        .title("Digitalizar · Epson V39 II")
+        .title("Digitalizador (Scanner) • Epson Perfection V39 II")
         .theme(|_: &App| theme::dark())
+        // Transparente por causa dos cantos arredondados da janela.
+        .style(|_, _| Style {
+            background_color: Color::TRANSPARENT,
+            text_color: theme::TEXT,
+        })
+        .scale_factor(|app| app.scale)
+        .font(include_bytes!("../fonts/NotoSans-Regular.ttf"))
+        .font(include_bytes!("../fonts/NotoSans-Bold.ttf"))
+        .font(include_bytes!("../fonts/icones.ttf"))
+        .default_font(theme::FONT)
         .subscription(App::subscription)
         .antialiasing(true)
         .window(window::Settings {
-            size: Size::new(1180.0, 800.0),
-            min_size: Some(Size::new(820.0, 560.0)),
+            size: app::WINDOW,
+            min_size: Some(Size::new(900.0, 560.0)),
+            // A barra de título é nossa.
+            decorations: false,
+            transparent: true,
             // Fechar passa pelo `App`, que não deixa o carro no meio do vidro.
             exit_on_close_request: false,
             platform_specific: window::settings::PlatformSpecific {

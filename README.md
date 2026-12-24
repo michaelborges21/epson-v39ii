@@ -55,12 +55,20 @@ cargo build --release
 
 Ou, sem instalar, rode `./target/release/v39ii-gui`.
 
-1. **Prévia** (Ctrl+P) lê o vidro inteiro. Arraste sobre ela para desenhar o recorte, puxe os cantos para ajustar ou escolha um tamanho pronto, como A4.
-2. Escolha colorido ou cinza e a resolução, de 75 a 2400 dpi.
-3. **Digitalizar** (Ctrl+Enter) mostra a imagem conforme ela chega, a porcentagem e o tempo restante.
-4. **Salvar imagem…** (Ctrl+S) grava o PNG onde você quiser.
+1. Escolha um **perfil** ou ajuste os campos. O botão ao lado guarda os ajustes no perfil.
+2. **Prévia** (Ctrl+P) lê o vidro inteiro. Arraste sobre ela para desenhar o recorte, ou escolha um tamanho, como A4.
+3. **Digitalizar** (Ctrl+Enter) acrescenta uma página à fila. Arraste as páginas para mudar a ordem, gire ou exclua cada uma.
+4. **Salvar Documento** (Ctrl+S) grava direto em `~/Documentos/Digitalizações`. A seta ao lado tem **Salvar como…** e a troca de pasta.
 
-Ctrl com a roda do mouse aproxima a imagem.
+Os formatos são PDF, PNG, JPEG e JPEG XL (só sem perdas). Os ajustes de imagem valem para todas as páginas e não mexem no que já foi lido. A cor e a resolução ficam presas à página quando ela é digitalizada.
+
+O texto pesquisável no PDF (OCR) usa o Tesseract, que é instalado à parte:
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-por
+```
+
+Ctrl com a roda do mouse aproxima a imagem. Ctrl + e Ctrl − mudam o tamanho da interface.
 
 Ao cancelar ou fechar no meio, a janela espera o scanner terminar a página, para o carro voltar à origem.
 
