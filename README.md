@@ -44,7 +44,7 @@ O firmware `esfw0282.bin` é enviado sozinho quando falta. Ele é procurado em `
 
 Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diagnóstico.
 
-**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. Evite Ctrl+C no `v39ii-cli scan`, porque o scanner precisa terminar a página. No simple-scan e no `scanimage`, cancelar funciona, mas o scanner termina a página antes de aceitar outra.
+**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. No `v39ii-cli scan`, o Ctrl+C descarta a imagem, mas o scanner termina a página; um segundo Ctrl+C sai na hora e exige reconectar o cabo. No simple-scan e no `scanimage`, cancelar funciona, mas o scanner termina a página antes de aceitar outra.
 
 ### Nos programas de digitalização
 

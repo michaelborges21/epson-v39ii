@@ -4,6 +4,7 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::sync_channel;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -151,7 +152,8 @@ fn scan(scanner: &Scanner, firmware: &Firmware, args: &ScanArgs) -> Result<()> {
         fs::create_dir_all(folder).with_context(|| format!("ao criar {}", folder.display()))?;
     }
 
-    println!("Digitalizando. Não tire o cabo nem aperte Ctrl+C.");
+    ctrlc::set_handler(on_ctrl_c).context("ao preparar o Ctrl+C")?;
+    println!("Digitalizando. Não tire o cabo. A 2400 dpi, o carro parece parado, mas anda.");
     let size = settings.image_size();
     let mut progress = Progress::new(size.bytes_per_line * size.height);
     // Comprimir o PNG leva tempo. Em outra thread, isso não atrasa a leitura do
@@ -163,11 +165,14 @@ fn scan(scanner: &Scanner, firmware: &Firmware, args: &ScanArgs) -> Result<()> {
             // andando, e o erro é avisado no fim.
             let mut saved = Ok(());
             for rows in receiver {
-                if saved.is_ok() {
+                if saved.is_ok() && !CANCELLED.load(Ordering::Relaxed) {
                     saved = image.write_all(&rows);
                 }
             }
             saved?;
+            if CANCELLED.load(Ordering::Relaxed) {
+                return Ok(());
+            }
             Ok(image.finish()?)
         });
         let mut saved = Ok(());
@@ -194,9 +199,28 @@ fn scan(scanner: &Scanner, firmware: &Firmware, args: &ScanArgs) -> Result<()> {
         saved.context("ao gravar as leituras")?;
         written.with_context(|| format!("ao gravar {output}"))
     })?;
+    if CANCELLED.load(Ordering::Relaxed) {
+        anyhow::bail!("cancelado; {output} ficou incompleto");
+    }
 
     println!("OK: {output} com {} x {} pixels", size.width, size.height);
     Ok(())
+}
+
+/// Marcado pelo Ctrl+C.
+static CANCELLED: AtomicBool = AtomicBool::new(false);
+
+/// O primeiro Ctrl+C descarta a imagem, mas deixa o scanner terminar: nenhuma
+/// gravação mostra um comando que pare o carro no meio. O segundo sai na hora.
+fn on_ctrl_c() {
+    if CANCELLED.swap(true, Ordering::Relaxed) {
+        eprintln!("\nSaindo com o carro no meio. Reconecte o cabo antes de digitalizar de novo.");
+        std::process::exit(130);
+    }
+    eprintln!(
+        "\nCancelado. O scanner precisa terminar a página para o carro voltar.\n\
+         Espere ou aperte Ctrl+C de novo para sair já; aí será preciso reconectar o cabo."
+    );
 }
 
 /// Blocos da imagem à espera do disco. Cada um tem até 256 KB.
@@ -237,11 +261,16 @@ impl Progress {
     }
 
     fn show(&mut self) {
-        eprint!(
-            "\r  {}% em {} s ",
-            self.received * 100 / self.total.max(1),
-            self.started.elapsed().as_secs()
-        );
+        let elapsed = self.started.elapsed().as_secs();
+        let percent = self.received * 100 / self.total.max(1);
+        // Antes de 2%, a conta ainda erra muito.
+        let left = if percent < 2 {
+            String::new()
+        } else {
+            let total = u64::try_from(percent).map_or(0, |percent| elapsed * 100 / percent);
+            format!(", faltam uns {} s", total.saturating_sub(elapsed))
+        };
+        eprint!("\r  {percent}% em {elapsed} s{left}      ");
         self.shown = Some(Instant::now());
     }
 

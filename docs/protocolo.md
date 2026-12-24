@@ -101,7 +101,7 @@ Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa abe
 - **Conferido no scanner real a 600 dpi, em cor:** a faixa de 15 mm coincide com a imagem de 300 dpi com erro de 0,02 pixel, e as cores ficam alinhadas com erro de até 0,04 pixel.
 - **Conferido no scanner real em faixas de 5 e 10 mm:** cinza a 600 e 1200 dpi e cor a 1200 e 2400. As quatro mostram o mesmo livro com diferença horizontal de até 0,05 pixel de 600 dpi, e o deslocamento vertical entre elas não cresce ao longo da faixa. A 1200 dpi, o cinza sai 0,75 linha deslocado da cor. A 2400, as cores ficam alinhadas com erro de até 0,08 pixel.
 - **2400 dpi:** cada passo do motor são duas linhas, então o driver arredonda a área para um número par de linhas. [D]
-- **Ritmo:** cerca de 4,5 MB/s em todas essas resoluções. A página inteira em cor leva perto de 25 s a 600 dpi, 1,5 min a 1200 e 6,5 min a 2400. [D]
+- **Ritmo:** cerca de 4,5 MB/s em todas essas resoluções. A página inteira em cor leva perto de 25 s a 600 dpi, 1,5 min a 1200 e 6,5 min a 2400. No scanner real, a de 1200 terminou em cerca de 2 min, contando a calibração, e a de 2400 seguia nesse ritmo aos 4:22, quando o cabo foi tirado. A 2400 dpi, o carro anda menos de 1 mm por segundo e parece parado. [D]
 - **4800 dpi:** o Epson Scan 2 recusou antes de mandar qualquer comando de digitalização. Ele só fez a identificação e encerrou com `1B 40`. O `scanimage` mostrou "Document feeder out of documents", que não explica a causa. O pedido tinha 210 mm de largura, ou 39.685 pixels. Sem gravação, o driver não oferece 4800 dpi.
 
 ## Cancelar
