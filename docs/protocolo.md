@@ -108,6 +108,10 @@ Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa abe
 
 No cancelamento gravado, o Epson Scan 2 não mandou nenhum comando próprio: leu os 139 blocos da página até o fim e encerrou com `1B 40`. O nosso driver faz o mesmo. Se existe um comando para parar o carro no meio, essa gravação não o mostra. [C]
 
+## Carro parado no meio
+
+Aconteceu em 2026-12-24, ao tirar o cabo durante uma página de 2400 dpi. Com o cabo religado e o programa rodado de novo, o carro voltou ao início sem ser empurrado. As duas faixas de 15 mm feitas em seguida coincidem com a página inteira, sem nenhum pixel de diferença na posição. É provável que o próprio firmware leve o carro ao início ao ligar: na gravação, o aparelho responde "ocupado" nessa hora. [D]
+
 ## Calibração [D]
 
 Conta deduzida das leituras do scanner real e da tabela que a Epson calculou para ele em 300 dpi cinza. O driver a usa em cinza e em cor.
