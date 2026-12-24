@@ -5,17 +5,17 @@ Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (
 ## Como trabalhar com o dono do projeto
 
 - Responda em português. Perguntas divertidas, diretas e sem rodeios.
-- Explique Rust de forma simples e objetiva. Ele conhece bem Python e está aprendendo Rust.
+- Explique de forma simples e objetiva, sem analogias com Python. Ele hoje trabalha em Rust: ferramentas novas também em Rust.
 - Avance um marco por vez. **Só comece um marco depois que ele aprovar.**
 
-## Estado (2026-12-23)
+## Estado (2026-12-24)
 
 | Marco | Estado |
 |---|---|
 | 1. Detecção USB | Pronto (PR 1), testado no scanner real, sem `sudo` |
 | 2. Esqueleto SANE com modo simulado | Pronto (PR 3): o scanner real aparece no `scanimage -L` e no simple-scan |
 | 3. Firmware e protocolo | `firmware` e `scan` (faixa de 15 mm, cinza, 300 dpi) funcionaram no scanner real, com folha em branco (PR 4, na `main`). Falta o `firmware` cinco vezes seguidas |
-| 4. Primeira varredura | Aprovado em 2026-12-23. Página inteira em cor a 300 dpi funcionou no scanner real, pela linha de comando e pelo simple-scan (PR 5). Cancelar no meio e digitalizar de novo também. Falta conferir cinza pelo SANE e medir o alinhamento das cores em PNG. Depois: 600 e 1200 dpi |
+| 4. Primeira varredura | Aprovado em 2026-12-23. Página inteira em cor a 300 dpi funcionou no scanner real, pela linha de comando e pelo simple-scan (PR 5). Cancelar no meio e digitalizar de novo também. Cinza pelo SANE, alinhamento das cores e 600 dpi em cor (faixa de 15 mm) conferidos em PNG (PR 6). 1200 e 2400 dpi em cor e o cinza a 600 e 1200 funcionaram em faixas de 5 e 10 mm (PR 6). A página inteira em cor também funcionou a 600, 1200 e 2400 dpi, e o dono aprovou as imagens a olho em 2026-12-24. Faltam testar no scanner o Ctrl+C novo da linha de comando e o cinza a 2400 dpi, convertido da cor. O Epson Scan 2 recusou 4800 dpi, então falta gravação |
 
 O objetivo é um driver próprio que digitaliza, sem o programa da Epson no dia a dia. **Caminho A**, escolhido pelo dono em 2026-12-23: instalar o Epson Scan 2 só para gravar o USB, guardar o firmware e desinstalá-lo quando o nosso driver digitalizar. Não peça para desinstalar antes: ainda faltam capturas.
 
@@ -58,7 +58,7 @@ Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
 ## Regras
 
 - **Não invente protocolo.** Nenhum opcode, handshake ou cabeçalho sem captura USB ou fonte que o comprove. Cada lacuna vira um stub `TODO(protocol-capture)` que devolve erro e diz o que falta capturar.
-- **Erro no meio da conversa:** pare de enviar e peça para reconectar o cabo. O cancelamento ainda não foi gravado: ao cancelar, o driver lê o resto da imagem e descarta.
+- **Erro no meio da conversa:** pare de enviar e peça para reconectar o cabo. Ao cancelar, o driver lê o resto da imagem e descarta, como o Epson Scan 2 fez na gravação.
 - **Não envie ESC/I direto ao scanner.** Esses comandos circulam entre o Epson Scan 2 e o plugin dele, não no cabo.
 - **Nunca versione** firmware (`*.bin`), capturas (`*.pcap`, `*.pcapng`) nem o número de série do scanner. O número de série também não pode aparecer em saídas, logs ou `Debug`.
 - Sem módulo de kernel: tudo roda no espaço do usuário.

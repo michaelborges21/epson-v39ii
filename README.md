@@ -2,7 +2,7 @@
 
 Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660) no Linux.
 
-**Estado:** marco 4, em teste. O driver digitaliza em cor e em cinza, a 75, 150 e 300 dpi, pela linha de comando, pelo `scanimage` e pelo simple-scan (Digitalizador de Documentos). No scanner real, a página inteira em cor a 300 dpi já saiu pela linha de comando e pelo simple-scan.
+**Estado:** marco 4, em teste. O driver digitaliza em cor e em cinza, de 75 a 2400 dpi, pela linha de comando, pelo `scanimage` e pelo simple-scan (Digitalizador de Documentos). No scanner real, a página inteira em cor a 300 dpi já saiu pela linha de comando e pelo simple-scan. De 600 a 2400 dpi, faixas de 5 a 15 mm também saíram certas, e a página inteira em cor terminou sem erro. A de 2400 dpi leva quase 7 minutos.
 
 ## Instalar
 
@@ -44,7 +44,7 @@ O firmware `esfw0282.bin` é enviado sozinho quando falta. Ele é procurado em `
 
 Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diagnóstico.
 
-**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. Evite Ctrl+C no `v39ii-cli scan`, porque ainda não sabemos cancelar no meio. No simple-scan e no `scanimage`, cancelar funciona, mas o scanner termina a página antes de aceitar outra.
+**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. No `v39ii-cli scan`, o Ctrl+C descarta a imagem, mas o scanner termina a página; um segundo Ctrl+C sai na hora e exige reconectar o cabo. No simple-scan e no `scanimage`, cancelar funciona, mas o scanner termina a página antes de aceitar outra.
 
 ### Nos programas de digitalização
 

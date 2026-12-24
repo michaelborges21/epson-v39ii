@@ -178,14 +178,13 @@ impl Scanner {
     /// Começa uma varredura em segundo plano e devolve os bytes da imagem.
     ///
     /// Retorna quando a calibração termina. Descartar a leitura no meio não
-    /// interrompe o scanner, porque o cancelamento nunca foi gravado: o resto da
-    /// imagem é lido e jogado fora, e o carro volta à origem. A próxima varredura
-    /// e o descarte do [`Scanner`] esperam por isso.
+    /// interrompe o scanner: o resto da imagem é lido e jogado fora, e o carro
+    /// volta à origem. O Epson Scan 2 fez o mesmo na gravação de um cancelamento.
+    /// A próxima varredura e o descarte do [`Scanner`] esperam por isso.
     ///
     /// # Errors
     ///
     /// Veja [`Error`].
-    // TODO(protocol-capture): cancelar no meio, para não esperar o resto.
     pub fn start_scan(&self, settings: &ScanSettings) -> Result<Box<dyn Read + Send>, Error> {
         let (plan, assembler) = ScanPlan::new(settings)?;
         let firmware = Firmware::load(&Firmware::find()?)?;
@@ -197,6 +196,7 @@ impl Scanner {
             plan,
             assembler,
             size.bytes_per_line * size.height,
+            stream::MAX_PENDING,
         );
         *self.worker.lock().unwrap_or_else(PoisonError::into_inner) = Some(worker);
         Ok(Box::new(stream.wait_image()?))

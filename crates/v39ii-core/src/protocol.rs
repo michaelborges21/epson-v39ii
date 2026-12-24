@@ -116,8 +116,8 @@ impl<T: Transport> Protocol<T> {
         assembler: &mut Assembler,
         mut on_event: impl FnMut(Event<'_>),
     ) -> Result<(), Error> {
-        let mut calibration = Calibration::new(plan.planes());
-        for step in recipe::load(plan.mode)? {
+        let mut calibration = Calibration::new(plan.source.width, plan.planes());
+        for step in recipe::parse(plan.source.recipe)? {
             let Step::Command(command) = step else {
                 self.wait_ready()?;
                 continue;
@@ -283,7 +283,7 @@ impl<T: Transport> Protocol<T> {
 }
 
 fn fill(slot: Slot, plan: &ScanPlan, calibration: &mut Calibration) -> Result<Vec<u8>, Error> {
-    if let Some(bytes) = plan.fill(slot) {
+    if let Some(bytes) = plan.fill(slot, calibration.coarse()) {
         return Ok(bytes);
     }
     calibration

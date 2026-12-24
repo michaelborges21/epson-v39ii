@@ -2,6 +2,7 @@ use std::io::{self, Read};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::image::luma;
 use crate::{ColorMode, ImageSize, MAX_HEIGHT_MM, MAX_WIDTH_MM, ScanSettings};
 
 /// Tempo que o vidro inteiro leva, para dar tempo de testar o cancelamento.
@@ -112,11 +113,6 @@ fn color_at(x: f64, y: f64) -> [u8; 3] {
     } else {
         [(across * 255.0) as u8; 3]
     }
-}
-
-#[allow(clippy::cast_possible_truncation)]
-fn luma([r, g, b]: [u8; 3]) -> u8 {
-    ((u32::from(r) * 299 + u32::from(g) * 587 + u32::from(b) * 114) / 1000) as u8
 }
 
 #[cfg(test)]

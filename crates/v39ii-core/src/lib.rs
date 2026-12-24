@@ -1,8 +1,9 @@
 //! Núcleo do driver user-space para o Epson Perfection V39 II (GT-S660).
 //!
 //! Cobre a descoberta do aparelho, os descritores, o envio do firmware, a
-//! varredura a 300 dpi em cor e em cinza e uma varredura simulada. Os comandos vêm de uma gravação do
-//! Epson Scan 2; o que ela não mostra está marcado com `TODO(protocol-capture)`.
+//! varredura de 75 a 2400 dpi e uma varredura simulada. Os comandos vêm de uma
+//! gravação do Epson Scan 2; o que ela não mostra está marcado com
+//! `TODO(protocol-capture)`.
 
 mod calibration;
 mod device;
