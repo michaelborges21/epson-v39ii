@@ -99,6 +99,7 @@ Em objetos afastados do vidro, como o fundo em volta de um livro com a tampa abe
 
 - **Linha:** é a de 300 dpi ampliada. A 600, 1200 e 2400 dpi, a metade direita chega girada em 432, 864 e 1728 pixels, e a imagem começa no pixel 32, 64 e 128. [D] Prova: montadas assim, as tabelas de correção coincidem com a de 300 dpi, com correlação de 0,994 ou mais em todos os modos.
 - **Conferido no scanner real a 600 dpi, em cor:** a faixa de 15 mm coincide com a imagem de 300 dpi com erro de 0,02 pixel, e as cores ficam alinhadas com erro de até 0,04 pixel.
+- **Conferido no scanner real em faixas de 5 e 10 mm:** cinza a 600 e 1200 dpi e cor a 1200 e 2400. As quatro mostram o mesmo livro com diferença horizontal de até 0,05 pixel de 600 dpi, e o deslocamento vertical entre elas não cresce ao longo da faixa. A 1200 dpi, o cinza sai 0,75 linha deslocado da cor. A 2400, as cores ficam alinhadas com erro de até 0,08 pixel.
 - **2400 dpi:** cada passo do motor são duas linhas, então o driver arredonda a área para um número par de linhas. [D]
 - **Ritmo:** cerca de 4,5 MB/s em todas essas resoluções. A página inteira em cor leva perto de 25 s a 600 dpi, 1,5 min a 1200 e 6,5 min a 2400. [D]
 - **4800 dpi:** o Epson Scan 2 recusou antes de mandar qualquer comando de digitalização. Ele só fez a identificação e encerrou com `1B 40`. O `scanimage` mostrou "Document feeder out of documents", que não explica a causa. O pedido tinha 210 mm de largura, ou 39.685 pixels. Sem gravação, o driver não oferece 4800 dpi.
@@ -144,5 +145,6 @@ O que não fecha:
 ## O que falta
 
 - **Página inteira:** as contas acima vêm de gravações até 216 mm do topo. A extrapolação até 297 mm funcionou no scanner real.
-- **Teste no scanner real de 1200 e 2400 dpi e do cinza a 600 e 1200.**
+- **Página inteira acima de 300 dpi no scanner real.** Só faixas foram conferidas.
+- **Emenda entre as partes do sensor:** a 2400 dpi, uma linha vertical muito fina aparece perto do pixel 17.152, onde duas partes do sensor se encontram (múltiplo de 1728, contando a margem). [D]
 - **Erros, 4800 dpi e cinza a 2400:** ainda sem captura.
