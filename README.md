@@ -46,6 +46,34 @@ Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diag
 
 **Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. No `v39ii-cli scan`, o Ctrl+C descarta a imagem, mas o scanner termina a página; um segundo Ctrl+C sai na hora e exige reconectar o cabo. No simple-scan e no `scanimage`, cancelar funciona, mas o scanner termina a página antes de aceitar outra.
 
+### Digitalizar pela janela
+
+```bash
+cargo build --release
+./packaging/install-gui.sh       # não pede sudo; põe "Epson V39 II" nos aplicativos
+```
+
+Ou, sem instalar, rode `./target/release/v39ii-gui`.
+
+1. Escolha um **perfil** ou ajuste os campos. O botão ao lado guarda os ajustes no perfil.
+2. **Prévia** (Ctrl+P) lê o vidro inteiro. Arraste sobre ela para desenhar o recorte, ou escolha um tamanho, como A4.
+3. **Digitalizar** (Ctrl+Enter) acrescenta uma página à fila. Arraste as páginas para mudar a ordem, gire ou exclua cada uma.
+4. **Salvar Documento** (Ctrl+S) grava direto em `~/Documentos/Digitalizações`. A seta ao lado tem **Salvar como…** e a troca de pasta.
+
+Os formatos são PDF, PNG, JPEG e JPEG XL (só sem perdas). Os ajustes de imagem valem para todas as páginas e não mexem no que já foi lido. A cor e a resolução ficam presas à página quando ela é digitalizada.
+
+O texto pesquisável no PDF (OCR) usa o Tesseract, que é instalado à parte:
+
+```bash
+sudo apt install tesseract-ocr tesseract-ocr-por
+```
+
+Ctrl com a roda do mouse aproxima a imagem. Ctrl + e Ctrl − mudam o tamanho da interface.
+
+Ao cancelar ou fechar no meio, a janela espera o scanner terminar a página, para o carro voltar à origem.
+
+Para experimentar sem o scanner: `V39II_SIMULATE=1 ./target/release/v39ii-gui`.
+
 ### Nos programas de digitalização
 
 ```bash
@@ -70,6 +98,7 @@ A imagem tem barras coloridas em cima, um degradê embaixo e um quadrado preto n
 ### Desinstalar
 
 ```bash
+./packaging/uninstall-gui.sh
 ./packaging/uninstall-sane.sh
 sudo rm /etc/udev/rules.d/65-epson-v39ii.rules   # só se quiser tirar também a permissão
 ```
@@ -105,6 +134,7 @@ Para conferir a permissão, use `getfacl` no caminho que o `list` mostra. Seu us
 
 - `crates/v39ii-core`: acesso USB e erros, sem depender da linha de comando nem do SANE.
 - `crates/v39ii-cli`: o programa `v39ii-cli`.
+- `crates/v39ii-gui`: a janela de digitalização.
 - `crates/sane-v39ii`: a biblioteca `libsane-v39ii.so.1`, que o SANE carrega.
 - `packaging`: a regra udev, o registro no SANE e os scripts de instalação.
 

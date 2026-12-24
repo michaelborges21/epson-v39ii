@@ -1,6 +1,6 @@
 # epson-v39ii
 
-Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660, USB `04b8:013f`). Alvo: Ubuntu 26.04 x86_64, com SANE 1.4.0 (`scanimage` e simple-scan 48.1). Uma interface gráfica própria e os botões frontais ficam para uma fase 2.
+Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660, USB `04b8:013f`). Alvo: Ubuntu 26.04 x86_64, com SANE 1.4.0 (`scanimage` e simple-scan 48.1). A fase 2 tem uma interface gráfica própria e, depois, os botões frontais.
 
 ## Como trabalhar com o dono do projeto
 
@@ -16,6 +16,7 @@ Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (
 | 2. Esqueleto SANE com modo simulado | Pronto (PR 3): o scanner real aparece no `scanimage -L` e no simple-scan |
 | 3. Firmware e protocolo | `firmware` e `scan` (faixa de 15 mm, cinza, 300 dpi) funcionaram no scanner real, com folha em branco (PR 4, na `main`). Falta o `firmware` cinco vezes seguidas |
 | 4. Primeira varredura | Aprovado em 2026-12-23. Página inteira em cor a 300 dpi funcionou no scanner real, pela linha de comando e pelo simple-scan (PR 5). Cancelar no meio e digitalizar de novo também. Cinza pelo SANE, alinhamento das cores e 600 dpi em cor (faixa de 15 mm) conferidos em PNG (PR 6). 1200 e 2400 dpi em cor e o cinza a 600 e 1200 funcionaram em faixas de 5 e 10 mm (PR 6). A página inteira em cor também funcionou a 600, 1200 e 2400 dpi, e o dono aprovou as imagens a olho em 2026-12-24. Faltam testar no scanner o Ctrl+C novo da linha de comando e o cinza a 2400 dpi, convertido da cor. O Epson Scan 2 recusou 4800 dpi, então falta gravação |
+| 5. Interface gráfica | Pedida em 2026-12-23. Janela em `crates/v39ii-gui`, em Iced (PR 7, na `main`). Em 2026-12-24 o dono recusou a primeira versão em Iced: quer a janela **igual ao desenho dele** (JPEG e GIF), nos campos e no visual. Ela foi refeita assim, com várias páginas, PDF, PNG, JPEG, JPEG XL, P&B, ajustes, perfis e OCR, e o dono a aprovou em 2026-12-24. Faltam testar páginas salvas em 1200 e 2400 dpi com ajustes de imagem. Fora por enquanto: JPEG XL com perdas (depende da licença), gama e compressão do PNG |
 
 O objetivo é um driver próprio que digitaliza, sem o programa da Epson no dia a dia. **Caminho A**, escolhido pelo dono em 2026-12-23: instalar o Epson Scan 2 só para gravar o USB, guardar o firmware e desinstalá-lo quando o nosso driver digitalizar. Não peça para desinstalar antes: ainda faltam capturas.
 
@@ -42,6 +43,8 @@ cargo run -p v39ii-cli -- scan          # página inteira em cor; move o carro
 cargo build --release && ./packaging/install-sane.sh  # instala o backend SANE; pede sudo
 V39II_SIMULATE=1 scanimage -L           # acrescenta um scanner simulado, sem USB
 SANE_DEBUG_V39II=1 scanimage -L         # log do driver, de 1 a 4
+V39II_SIMULATE=1 cargo run -p v39ii-gui # janela, com o scanner simulado
+./packaging/install-gui.sh              # põe a janela nos aplicativos, sem sudo
 ./packaging/uninstall-sane.sh           # desfaz o install-sane.sh
 ```
 
@@ -49,9 +52,10 @@ Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
 
 ## Código
 
-- `crates/v39ii-core`: USB (`device.rs`), descritores (`layout.rs`), resolução, modo e área (`params.rs`), protocolo (`protocol.rs`, `recipe.rs`, `transport.rs`), firmware (`firmware.rs`), área em passos e linhas (`plan.rs`), correção de luz (`calibration.rs`), montagem da imagem (`image.rs`), varredura em segundo plano para o SANE (`stream.rs`), scanner simulado (`simulated.rs`) e erros com dica (`error.rs`). Não depende da CLI nem do SANE.
+- `crates/v39ii-core`: USB (`device.rs`), descritores (`layout.rs`), resolução, modo e área (`params.rs`), protocolo (`protocol.rs`, `recipe.rs`, `transport.rs`), firmware (`firmware.rs`), área em passos e linhas (`plan.rs`), correção de luz (`calibration.rs`), montagem da imagem (`image.rs`), varredura em segundo plano para o SANE (`stream.rs`), PNG aos poucos (`png_file.rs`), scanner simulado (`simulated.rs`) e erros com dica (`error.rs`). Não depende da CLI nem do SANE.
 - `crates/v39ii-core/recipes`: as gravações em texto que o driver repete, com `{nome}` nos valores que ele calcula. `testdata` tem os mesmos bytes, tirados direto do pcap, para o scanner emulado conferir.
 - `crates/v39ii-cli`: diagnóstico e digitalização pela linha de comando.
+- `crates/v39ii-gui`: janela em Iced 0.14, escolhido pelo dono em 2026-12-24. Estado e mensagens (`app.rs`), telas (`view.rs`), cores e formas (`theme.rs`), desenhos pequenos (`drawings.rs`), imagem e recorte com o mouse (`stage.rs`, `crop.rs`), campos e perfis (`settings.rs`), páginas (`pages.rs`), ajustes de imagem (`raster.rs`), arquivos finais (`export.rs`), OCR (`ocr.rs`), digitalização em outra thread (`job.rs`), imagem reduzida (`thumbnail.rs`) e pastas e nomes (`output.rs`). As medidas e cores vêm do desenho do dono: não mude sem ele pedir. Teste também com `ICED_BACKEND=tiny-skia`, o modo sem placa de vídeo, que desenha de outro jeito.
 - `crates/sane-v39ii`: `libsane-v39ii.so.1`, a biblioteca que o SANE carrega.
 - `packaging`: regra udev, registro no SANE e scripts de instalação.
 

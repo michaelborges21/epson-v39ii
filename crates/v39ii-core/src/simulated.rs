@@ -1,3 +1,4 @@
+use std::env;
 use std::io::{self, Read};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -20,6 +21,12 @@ const BARS: [[u8; 3]; 8] = [
     [0, 0, 255],
     [0, 0, 0],
 ];
+
+/// Diz se a variável `V39II_SIMULATE` pede o scanner simulado.
+#[must_use]
+pub fn simulation_enabled() -> bool {
+    env::var_os("V39II_SIMULATE").is_some_and(|value| !value.is_empty() && value != "0")
+}
 
 /// Imagem de teste gerada no computador, linha a linha, sem tocar no USB.
 ///

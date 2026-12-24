@@ -1,10 +1,11 @@
-use std::env;
 use std::ffi::{CStr, CString};
 use std::io::Read;
 use std::ptr;
 
 use tracing::warn;
-use v39ii_core::{Error, ScanSettings, Scanner, ScannerInfo, SimulatedScan, find_scanners};
+use v39ii_core::{
+    Error, ScanSettings, Scanner, ScannerInfo, SimulatedScan, find_scanners, simulation_enabled,
+};
 
 use crate::sys::SANE_Device;
 
@@ -97,10 +98,6 @@ impl DeviceList {
 
 fn usb_name(scanner: &ScannerInfo) -> String {
     format!("usb:{:03}:{:03}", scanner.bus(), scanner.address())
-}
-
-fn simulation_enabled() -> bool {
-    env::var_os("V39II_SIMULATE").is_some_and(|value| !value.is_empty() && value != "0")
 }
 
 #[cfg(test)]

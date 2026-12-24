@@ -1,7 +1,7 @@
 //! Diagnóstico do Epson Perfection V39 II pela linha de comando.
 
-use std::fs::{self, File};
-use std::io::{self, BufWriter, Write};
+use std::fs;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,7 +14,7 @@ use clap::{Parser, Subcommand, ValueEnum};
 use tracing_subscriber::EnvFilter;
 use v39ii_core::{
     Area, ColorMode, Direction, Error, Event, Firmware, MAX_HEIGHT_MM, Reading, ScanSettings,
-    Scanner, ScannerInfo, find_scanners,
+    Scanner, ScannerInfo, create_png, find_scanners,
 };
 
 /// Diagnóstico do Epson Perfection V39 II
@@ -145,9 +145,8 @@ fn scan(scanner: &Scanner, firmware: &Firmware, args: &ScanArgs) -> Result<()> {
     };
     let output = args.output.display();
     // Cria os arquivos antes de mover o scanner: erro de disco aparece já.
-    let mut image = png_writer(&args.output, &settings)
-        .and_then(|writer| Ok(writer.into_stream_writer()?))
-        .with_context(|| format!("ao criar {output}"))?;
+    let mut image =
+        create_png(&args.output, &settings).with_context(|| format!("ao criar {output}"))?;
     if let Some(folder) = &args.readings {
         fs::create_dir_all(folder).with_context(|| format!("ao criar {}", folder.display()))?;
     }
@@ -297,28 +296,6 @@ fn save_reading(reading: &Reading<'_>, folder: Option<&Path>) -> io::Result<()> 
     let Some(folder) = folder else { return Ok(()) };
     let name = format!("{:03}-{a:02x}{b:02x}-{}.bin", reading.line, reading.block);
     fs::write(folder.join(name), reading.data)
-}
-
-fn png_writer(path: &Path, settings: &ScanSettings) -> Result<png::Writer<BufWriter<File>>> {
-    let size = settings.image_size();
-    let mut encoder = png::Encoder::new(
-        BufWriter::new(File::create(path)?),
-        u32::try_from(size.width)?,
-        u32::try_from(size.height)?,
-    );
-    encoder.set_color(match settings.mode {
-        ColorMode::Color => png::ColorType::Rgb,
-        ColorMode::Gray => png::ColorType::Grayscale,
-    });
-    encoder.set_depth(png::BitDepth::Eight);
-    // O PNG guarda pontos por metro.
-    let per_meter = (u32::from(settings.dpi) * 10_000 + 127) / 254;
-    encoder.set_pixel_dims(Some(png::PixelDimensions {
-        xppu: per_meter,
-        yppu: per_meter,
-        unit: png::Unit::Meter,
-    }));
-    Ok(encoder.write_header()?)
 }
 
 fn print_info(scanner: &ScannerInfo) {
