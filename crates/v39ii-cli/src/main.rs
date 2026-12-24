@@ -4,6 +4,9 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::mpsc::sync_channel;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand, ValueEnum};
@@ -149,26 +152,105 @@ fn scan(scanner: &Scanner, firmware: &Firmware, args: &ScanArgs) -> Result<()> {
     }
 
     println!("Digitalizando. Não tire o cabo nem aperte Ctrl+C.");
-    // Um erro de disco não interrompe o scanner no meio: ele é avisado no fim.
-    let mut saved = Ok(());
-    scanner.scan(firmware, &settings, |event| {
-        let result = match event {
-            Event::Reading(reading) => save_reading(&reading, args.readings.as_deref()),
-            Event::ImageStarted => Ok(()),
-            Event::Rows(rows) => image.write_all(rows),
-        };
-        if saved.is_ok() {
-            saved = result;
-        }
-    })?;
-    saved.context("ao gravar os arquivos")?;
-    image
-        .finish()
-        .with_context(|| format!("ao gravar {output}"))?;
-
     let size = settings.image_size();
+    let mut progress = Progress::new(size.bytes_per_line * size.height);
+    // Comprimir o PNG leva tempo. Em outra thread, isso não atrasa a leitura do
+    // USB, a menos que a fila encha.
+    let (sender, receiver) = sync_channel::<Vec<u8>>(QUEUED_BLOCKS);
+    thread::scope(|scope| -> Result<()> {
+        let writer = scope.spawn(move || -> Result<()> {
+            // Um erro de disco não interrompe o scanner no meio: a fila continua
+            // andando, e o erro é avisado no fim.
+            let mut saved = Ok(());
+            for rows in receiver {
+                if saved.is_ok() {
+                    saved = image.write_all(&rows);
+                }
+            }
+            saved?;
+            Ok(image.finish()?)
+        });
+        let mut saved = Ok(());
+        let scanned = scanner.scan(firmware, &settings, |event| match event {
+            Event::Reading(reading) => {
+                let result = save_reading(&reading, args.readings.as_deref());
+                if saved.is_ok() {
+                    saved = result;
+                }
+            }
+            Event::ImageStarted => progress.start(),
+            Event::Rows(rows) => {
+                progress.add(rows.len());
+                // Só falha se a outra thread morreu, o que o `join` mostra.
+                let _ = sender.send(rows.to_vec());
+            }
+        });
+        drop(sender);
+        progress.finish();
+        let written = writer
+            .join()
+            .unwrap_or_else(|_| Err(anyhow::anyhow!("a gravação do PNG falhou")));
+        scanned?;
+        saved.context("ao gravar as leituras")?;
+        written.with_context(|| format!("ao gravar {output}"))
+    })?;
+
     println!("OK: {output} com {} x {} pixels", size.width, size.height);
     Ok(())
+}
+
+/// Blocos da imagem à espera do disco. Cada um tem até 256 KB.
+const QUEUED_BLOCKS: usize = 256;
+
+/// Andamento da imagem no stderr. Se o scanner parar de mandar dados, a última
+/// linha mostra em que ponto foi.
+struct Progress {
+    total: usize,
+    received: usize,
+    started: Instant,
+    shown: Option<Instant>,
+}
+
+impl Progress {
+    fn new(total: usize) -> Self {
+        Self {
+            total,
+            received: 0,
+            started: Instant::now(),
+            shown: None,
+        }
+    }
+
+    fn start(&mut self) {
+        self.started = Instant::now();
+        self.show();
+    }
+
+    fn add(&mut self, bytes: usize) {
+        self.received += bytes;
+        if self
+            .shown
+            .is_none_or(|shown| shown.elapsed() >= Duration::from_secs(1))
+        {
+            self.show();
+        }
+    }
+
+    fn show(&mut self) {
+        eprint!(
+            "\r  {}% em {} s ",
+            self.received * 100 / self.total.max(1),
+            self.started.elapsed().as_secs()
+        );
+        self.shown = Some(Instant::now());
+    }
+
+    fn finish(&mut self) {
+        if self.shown.is_some() {
+            self.show();
+            eprintln!();
+        }
+    }
 }
 
 /// Avisa se uma medida difere da gravação e guarda a leitura, se pedido.
