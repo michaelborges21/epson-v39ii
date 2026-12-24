@@ -149,6 +149,5 @@ O que não fecha:
 ## O que falta
 
 - **Página inteira:** as contas acima vêm de gravações até 216 mm do topo. A extrapolação até 297 mm funcionou no scanner real.
-- **Página inteira acima de 300 dpi:** as três terminaram no scanner real, sem erro. Falta conferir as imagens a olho até o fim.
 - **Emenda entre as partes do sensor:** a 2400 dpi, uma linha vertical muito fina aparece perto do pixel 17.152, onde duas partes do sensor se encontram (múltiplo de 1728, contando a margem). [D]
 - **Erros, 4800 dpi e cinza a 2400:** ainda sem captura.
