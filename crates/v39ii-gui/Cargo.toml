@@ -26,3 +26,37 @@ zune-jpegxl = "0.5"
 
 [lints]
 workspace = true
+
+# Pacote com o projeto inteiro. Gere com packaging/build-deb.sh.
+[package.metadata.deb]
+name = "epson-v39ii"
+maintainer = "Michael Borges"
+copyright = "2026, Michael Borges"
+license-file = ["../../NOTICE", "0"]
+section = "graphics"
+extended-description = """
+Driver no espaço do usuário para o Epson Perfection V39 II (GT-S660).
+Traz a janela de digitalização, o programa de terminal v39ii-cli e o
+backend SANE, usado pelo simple-scan e pelo scanimage.
+
+O firmware esfw0282.bin é da Epson e não acompanha o pacote. Copie-o para a
+pasta v39ii-firmware, na sua pasta pessoal.
+
+Projeto independente, sem vínculo com a Epson."""
+# A janela carrega as bibliotecas gráficas só ao abrir, e o $auto não as vê.
+depends = """$auto, libsane1, libegl1, libvulkan1, libwayland-client0, libwayland-egl1,
+ libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxkbcommon0, libxkbcommon-x11-0"""
+recommends = "cups-client, sane-utils, tesseract-ocr, tesseract-ocr-por, xdg-utils, xdg-desktop-portal"
+suggests = "simple-scan"
+maintainer-scripts = "../../packaging/deb/scripts"
+conf-files = ["/etc/sane.d/dll.d/v39ii"]
+assets = [
+    ["target/release/v39ii-gui", "usr/bin/", "755"],
+    ["target/release/v39ii-cli", "usr/bin/", "755"],
+    ["target/release/libsane_v39ii.so", "usr/lib/x86_64-linux-gnu/sane/libsane-v39ii.so.1", "644"],
+    ["../../packaging/sane/dll.d/v39ii", "etc/sane.d/dll.d/", "644"],
+    ["../../packaging/udev/65-epson-v39ii.rules", "usr/lib/udev/rules.d/", "644"],
+    ["../../packaging/desktop/v39ii-gui.desktop", "usr/share/applications/", "644"],
+    ["../../README.md", "usr/share/doc/epson-v39ii/", "644"],
+    ["fonts/LICENCA-*.txt", "usr/share/doc/epson-v39ii/", "644"],
+]

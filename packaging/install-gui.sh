@@ -16,7 +16,7 @@ fi
 
 install -D -m 0755 "$program" "$bin"
 mkdir -p "$applications"
-sed "s|@BIN@|\"$bin\"|" "$root/packaging/desktop/v39ii-gui.desktop" \
+sed "s|^Exec=.*|Exec=\"$bin\"|" "$root/packaging/desktop/v39ii-gui.desktop" \
     > "$applications/v39ii-gui.desktop"
 
 echo "Pronto. Procure por \"Epson V39 II\" nos aplicativos."
