@@ -13,6 +13,7 @@ use v39ii_core::{
 
 use crate::output::TempImage;
 use crate::raster::{Analysis, Raster};
+use crate::scanner;
 use crate::settings::{Tone, Work};
 use crate::thumbnail::{Pixels, Thumbnail};
 
@@ -31,6 +32,7 @@ pub struct Job {
 pub struct Running {
     pub job: Job,
     pub is_preview: bool,
+    pub delivery: Option<Delivery>,
     pub work: Work,
     pub tone: Tone,
     pub dpi: u16,
@@ -40,6 +42,14 @@ pub struct Running {
     pub uploading: bool,
     /// Já acabou, mas falta mostrar a última parte da imagem.
     pub finished: Option<Result<Finished, Failure>>,
+}
+
+/// O que fazer com a página pedida por um botão do scanner. Ela vira um PDF só
+/// dela e não entra na fila.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Pdf,
+    Email,
 }
 
 /// Como terminou uma digitalização sem erro.
@@ -278,6 +288,7 @@ fn scan(settings: &ScanSettings, mut on_event: impl FnMut(Event<'_>)) -> Result<
         simulate(settings, on_event);
         return Ok(());
     }
+    let _reserved = scanner::reserve();
     let firmware = Firmware::load(&Firmware::find()?)?;
     let scanners = find_scanners()?;
     let scanner = scanners.first().ok_or(Error::NotFound)?.open()?;

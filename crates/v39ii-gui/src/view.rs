@@ -522,7 +522,7 @@ impl App {
         let running = self.running.as_ref()?;
         let doing = if running.is_preview {
             "Lendo a prévia…".to_owned()
-        } else if running.work == Work::Image {
+        } else if running.delivery.is_some() || running.work == Work::Image {
             "Digitalizando a imagem…".to_owned()
         } else {
             format!("Digitalizando página {}…", self.document.pages.len() + 1)

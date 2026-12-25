@@ -60,8 +60,7 @@ pub enum Button {
 /// Pergunta qual botão está apertado.
 ///
 /// Não está nas nossas gravações: vem da documentação do V39 antigo
-/// (makkara/epson-v39, `PROTOCOL.md`), que o dono autorizou como pista.
-/// TODO(protocol-capture): confirmar no V39 II.
+/// (makkara/epson-v39, `PROTOCOL.md`) e foi confirmado no V39 II em 2026-12-25.
 const BUTTON: [u8; 2] = [0x1E, 0x85];
 
 /// Esperas. Os testes usam valores curtos.
