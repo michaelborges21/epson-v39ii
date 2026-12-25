@@ -78,3 +78,4 @@ Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
 - USB, udev ou Epson Scan 2: `docs/hardware-e-protocolo.md`
 - Backend SANE, marcos ou arquitetura: `docs/plano.md`
 - Instalar o Epson Scan 2 ou capturar USB: `docs/captura-usb.md`
+- História do projeto, técnicas e guia para outro scanner, para o público: `docs/como-foi-feito.md`. Ao provar algo novo no scanner real, atualize a lista do que está provado
