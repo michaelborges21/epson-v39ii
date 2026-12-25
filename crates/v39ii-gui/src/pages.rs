@@ -195,7 +195,7 @@ impl Work {
             wanted.tone,
             wanted.turns,
         );
-        let image = look.apply((*self.thumbnail).clone());
+        let image = look.apply(&self.thumbnail);
         #[allow(clippy::cast_precision_loss)]
         let mini = image.reduced((MINI_SIDE / image.width.max(image.height) as f64).min(1.0));
         Rendered {

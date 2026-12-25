@@ -83,6 +83,7 @@ pub enum Change {
     Ocr(bool),
     Brightness(i32),
     Contrast(i32),
+    Gamma(u16),
     Deskew(bool),
     Clean(bool),
 }
@@ -611,6 +612,7 @@ impl App {
             Change::Ocr(ocr) => settings.ocr = ocr,
             Change::Brightness(brightness) => settings.adjustments.brightness = brightness,
             Change::Contrast(contrast) => settings.adjustments.contrast = contrast,
+            Change::Gamma(gamma) => settings.adjustments.gamma = gamma,
             Change::Deskew(deskew) => settings.adjustments.deskew = deskew,
             Change::Clean(clean) => settings.adjustments.clean = clean,
         }

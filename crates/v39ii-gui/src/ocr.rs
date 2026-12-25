@@ -17,6 +17,19 @@ pub struct Word {
     pub height: f32,
 }
 
+impl Word {
+    /// A mesma palavra em uma imagem `scale` vezes maior.
+    pub fn scaled(self, scale: f32) -> Self {
+        Self {
+            text: self.text,
+            left: self.left * scale,
+            top: self.top * scale,
+            width: self.width * scale,
+            height: self.height * scale,
+        }
+    }
+}
+
 /// Diz se o Tesseract e o português estão instalados.
 pub fn is_available() -> bool {
     Command::new("tesseract")

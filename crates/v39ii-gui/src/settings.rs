@@ -12,6 +12,8 @@ use crate::output;
 pub const DPI_CHOICES: [u16; 5] = [150, 200, 300, 600, 1200];
 pub const MIN_DPI: u16 = 50;
 pub const MAX_DPI: u16 = 2400;
+/// Gama que não muda nada.
+pub const NEUTRAL_GAMMA: u16 = 100;
 const FILE_NAME: &str = "ajustes.json";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,11 +50,19 @@ pub enum Paper {
     Free,
 }
 
+/// Para os perfis guardados antes de existir o ajuste de gama.
+fn neutral_gamma() -> u16 {
+    NEUTRAL_GAMMA
+}
+
 /// Brilho e contraste vão de -100 a 100.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Adjustments {
     pub brightness: i32,
     pub contrast: i32,
+    /// Em centésimos. Acima de 100, clareia os tons médios.
+    #[serde(default = "neutral_gamma")]
+    pub gamma: u16,
     pub deskew: bool,
     pub clean: bool,
 }
@@ -212,6 +222,7 @@ impl Profile {
             adjustments: Adjustments {
                 brightness: 0,
                 contrast: 5,
+                gamma: NEUTRAL_GAMMA,
                 deskew: true,
                 clean: true,
             },
@@ -232,6 +243,7 @@ impl Profile {
                 adjustments: Adjustments {
                     brightness: 0,
                     contrast: 0,
+                    gamma: NEUTRAL_GAMMA,
                     deskew: false,
                     clean: false,
                 },
@@ -259,6 +271,7 @@ impl fmt::Display for Profile {
 
 /// O que fica guardado de uma vez para outra.
 #[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Saved {
     /// Pasta de destino, se a pessoa escolheu outra.
     pub folder: Option<PathBuf>,
@@ -358,7 +371,9 @@ mod tests {
         let mut saved = Saved::default();
         saved.set_profile(Profile::Photo, Some(changed));
         let text = serde_json::to_string(&saved).unwrap();
-        let back: Saved = serde_json::from_str(&text).unwrap();
+        let without_gamma = text.replace("\"gamma\":100,", "");
+        assert_ne!(without_gamma, text);
+        let back: Saved = serde_json::from_str(&without_gamma).unwrap();
         assert_eq!(back.profile(Profile::Photo), changed);
         assert_eq!(back.profile(Profile::A4), Profile::A4.original());
     }
