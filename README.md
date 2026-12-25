@@ -2,6 +2,8 @@
 
 Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660) no Linux.
 
+Projeto independente, sem vínculo com a Epson.
+
 **Estado:** marco 4, em teste. O driver digitaliza em cor e em cinza, de 75 a 2400 dpi, pela linha de comando, pelo `scanimage` e pelo simple-scan (Digitalizador de Documentos). No scanner real, a página inteira em cor a 300 dpi já saiu pela linha de comando e pelo simple-scan. De 600 a 2400 dpi, faixas de 5 a 15 mm também saíram certas, e a página inteira em cor terminou sem erro. A de 2400 dpi leva quase 7 minutos.
 
 ## Instalar
@@ -151,3 +153,11 @@ bindgen /usr/include/sane/sane.h --allowlist-type 'SANE_.*' --allowlist-var 'SAN
 ```
 
 O firmware e as capturas USB não entram no repositório: o firmware é da Epson, e as capturas podem conter o número de série.
+
+## Licença
+
+Copyright 2026 Michael Borges. Distribuído sob a [Apache License 2.0](LICENSE).
+
+Este não é um produto oficial da Seiko Epson Corporation, nem é afiliado a ela ou endossado por ela. "Epson" e "Epson Perfection" são marcas dela, citadas só para identificar o scanner compatível.
+
+As fontes em `crates/v39ii-gui/fonts` têm licenças próprias, guardadas na mesma pasta. O arquivo [NOTICE](NOTICE) reúne esses avisos.
