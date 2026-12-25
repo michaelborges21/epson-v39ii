@@ -47,6 +47,7 @@ SANE_DEBUG_V39II=1 scanimage -L         # log do driver, de 1 a 4
 V39II_SIMULATE=1 cargo run -p v39ii-gui # janela, com o scanner simulado
 ./packaging/install-gui.sh              # põe a janela nos aplicativos, sem sudo
 ./packaging/uninstall-sane.sh           # desfaz o install-sane.sh
+./packaging/build-deb.sh                # gera o .deb em target/debian; exige o cargo-deb
 ```
 
 Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
@@ -58,7 +59,7 @@ Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
 - `crates/v39ii-cli`: diagnóstico e digitalização pela linha de comando.
 - `crates/v39ii-gui`: janela em Iced 0.14, escolhido pelo dono em 2026-12-24. Estado e mensagens (`app.rs`), telas (`view.rs`), cores e formas (`theme.rs`), desenhos pequenos (`drawings.rs`), imagem e recorte com o mouse (`stage.rs`, `crop.rs`), campos e perfis (`settings.rs`), páginas (`pages.rs`), ajustes de imagem (`raster.rs`), arquivos finais (`export.rs`), OCR (`ocr.rs`), digitalização em outra thread (`job.rs`), botões do scanner e a vez de cada um falar com ele (`scanner.rs`), mensagem com anexo (`email.rs`), impressão pelo CUPS (`print.rs`), imagem reduzida (`thumbnail.rs`) e pastas e nomes (`output.rs`). As medidas e cores vêm do desenho do dono: não mude sem ele pedir. Teste também com `ICED_BACKEND=tiny-skia`, o modo sem placa de vídeo, que desenha de outro jeito.
 - `crates/sane-v39ii`: `libsane-v39ii.so.1`, a biblioteca que o SANE carrega.
-- `packaging`: regra udev, registro no SANE e scripts de instalação.
+- `packaging`: regra udev, registro no SANE, scripts de instalação e do pacote `.deb`. A receita do pacote fica em `crates/v39ii-gui/Cargo.toml`. Se a janela passar a chamar outro programa ou biblioteca, acrescente lá.
 
 ## Regras
 

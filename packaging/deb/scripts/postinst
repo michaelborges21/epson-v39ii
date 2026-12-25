@@ -1,0 +1,11 @@
+#!/bin/sh
+# Aplica a regra udev ao scanner que já está conectado, sem reconectar o cabo.
+set -e
+
+if [ "$1" = configure ] && [ -d /run/udev ] && command -v udevadm >/dev/null; then
+    udevadm control --reload || true
+    udevadm trigger --action=change --subsystem-match=usb \
+        --attr-match=idVendor=04b8 --attr-match=idProduct=013f || true
+fi
+
+#DEBHELPER#

@@ -8,7 +8,39 @@ Projeto independente, sem vínculo com a Epson.
 
 ## Instalar
 
-No Ubuntu 26.04:
+O pacote `.deb` instala tudo de uma vez: a janela no menu de aplicativos, o `v39ii-cli`, o backend SANE e a permissão de acesso ao scanner. É para Ubuntu 26.04, x86_64.
+
+Se você já usou os scripts `install-*.sh`, desfaça-os **antes** de instalar o pacote. Sem isso, o menu continua abrindo a janela antiga:
+
+```bash
+./packaging/uninstall-gui.sh
+./packaging/uninstall-sane.sh
+sudo rm -f /etc/udev/rules.d/65-epson-v39ii.rules
+```
+
+Depois, dê dois cliques no arquivo ou rode, na pasta dele:
+
+```bash
+sudo apt install ./epson-v39ii_*_amd64.deb
+```
+
+O firmware `esfw0282.bin` é da Epson e não vem no pacote. Copie-o do Epson Scan 2 para `~/v39ii-firmware`.
+
+Para remover: `sudo apt purge epson-v39ii`.
+
+### Gerar o pacote
+
+```bash
+sudo apt install cargo dpkg-dev
+cargo install cargo-deb --locked
+./packaging/build-deb.sh         # o arquivo sai em target/debian
+```
+
+A receita fica em `crates/v39ii-gui/Cargo.toml`, em `[package.metadata.deb]`. A versão vem do `Cargo.toml` da raiz.
+
+### Instalar sem o pacote
+
+Para desenvolver, os scripts instalam direto do código compilado. Não os use junto com o pacote: os dois gravam o backend SANE no mesmo lugar.
 
 ```bash
 sudo apt install cargo acl sane-utils
@@ -21,7 +53,7 @@ Os scripts pedem `sudo` só para copiar arquivos e recarregar a regra udev. A re
 
 ## Usar
 
-Sem `sudo`:
+Sem `sudo`. Com o pacote instalado, troque `./target/release/v39ii-cli` por `v39ii-cli`:
 
 ```bash
 ./target/release/v39ii-cli list
@@ -50,6 +82,8 @@ Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diag
 
 ### Digitalizar pela janela
 
+Com o pacote, abra "Epson V39 II" nos aplicativos. Sem ele:
+
 ```bash
 cargo build --release
 ./packaging/install-gui.sh       # não pede sudo; põe "Epson V39 II" nos aplicativos
@@ -64,7 +98,7 @@ Ou, sem instalar, rode `./target/release/v39ii-gui`.
 
 Os formatos são PDF, PNG, JPEG e JPEG XL (só sem perdas). Os ajustes de imagem (brilho, contraste, gama, alinhamento e limpeza do fundo) valem para todas as páginas e não mexem no que já foi lido. A cor e a resolução ficam presas à página quando ela é digitalizada.
 
-O texto pesquisável no PDF (OCR) usa o Tesseract, que é instalado à parte:
+O texto pesquisável no PDF (OCR) usa o Tesseract. O pacote `.deb` já o traz; sem o pacote, instale à parte:
 
 ```bash
 sudo apt install tesseract-ocr tesseract-ocr-por
@@ -106,7 +140,7 @@ V39II_SIMULATE=1 simple-scan
 
 A imagem tem barras coloridas em cima, um degradê embaixo e um quadrado preto no canto superior esquerdo.
 
-### Desinstalar
+### Desinstalar o que veio dos scripts
 
 ```bash
 ./packaging/uninstall-gui.sh
@@ -131,7 +165,7 @@ Não há endpoint de interrupção.
 | Mensagem | O que fazer |
 |---|---|
 | `nenhum Epson V39 II (04b8:013f) encontrado` | Confira o cabo e veja se `lsusb` mostra `04b8:013f`. |
-| `sem permissão para abrir ...` | Rode `./packaging/install-udev.sh` e reconecte o cabo. Por SSH, entre no grupo `scanner`. |
+| `sem permissão para abrir ...` | Reconecte o cabo. Se continuar, instale o pacote ou rode `./packaging/install-udev.sh`. Por SSH, entre no grupo `scanner`. |
 | `o scanner está em uso por outro programa` | Feche o Epson Scan 2, o simple-scan ou outro programa de digitalização. |
 | `scanimage -L` não mostra o V39 II | Rode `SANE_DEBUG_DLL=3 scanimage -L 2>&1 \| grep v39ii` e veja se a biblioteca foi carregada. |
 | `Error during device I/O` ao digitalizar | Rode com `SANE_DEBUG_V39II=1` para ver a causa. Se não for falta do firmware, reconecte o cabo. |
@@ -147,7 +181,7 @@ Para conferir a permissão, use `getfacl` no caminho que o `list` mostra. Seu us
 - `crates/v39ii-cli`: o programa `v39ii-cli`.
 - `crates/v39ii-gui`: a janela de digitalização.
 - `crates/sane-v39ii`: a biblioteca `libsane-v39ii.so.1`, que o SANE carrega.
-- `packaging`: a regra udev, o registro no SANE e os scripts de instalação.
+- `packaging`: a regra udev, o registro no SANE, os scripts de instalação e o do pacote `.deb`.
 
 ### Bindings do SANE
 

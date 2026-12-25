@@ -1,0 +1,9 @@
+#!/bin/sh
+# Tira a regra da memória do udev. O scanner só perde a permissão ao reconectar.
+set -e
+
+if [ "$1" = remove ] && [ -d /run/udev ] && command -v udevadm >/dev/null; then
+    udevadm control --reload || true
+fi
+
+#DEBHELPER#

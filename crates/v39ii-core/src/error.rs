@@ -131,7 +131,7 @@ impl Error {
         match self {
             Self::NotFound => Some("confira o cabo e procure por 04b8:013f na saída do lsusb"),
             Self::PermissionDenied { .. } => Some(
-                "instale a regra com packaging/install-udev.sh e reconecte o cabo; \
+                "reconecte o cabo; se continuar, instale o pacote epson-v39ii ou rode packaging/install-udev.sh; \
                  por SSH, o usuário precisa estar no grupo scanner",
             ),
             Self::Busy => {
