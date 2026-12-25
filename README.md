@@ -70,11 +70,20 @@ O texto pesquisável no PDF (OCR) usa o Tesseract, que é instalado à parte:
 sudo apt install tesseract-ocr tesseract-ocr-por
 ```
 
+**Botões do scanner**, com a janela aberta (também minimizada), da esquerda para a direita:
+
+- **PDF:** digitaliza com os ajustes da tela e salva um PDF só com essa página na pasta de destino.
+- **E-mail:** faz o mesmo e abre uma mensagem com o PDF anexado. Alguns programas e o e-mail no navegador ignoram o anexo; nesse caso, arraste o arquivo da pasta.
+- **Copiar:** ainda não imprime, só avisa.
+- **Iniciar:** faz o mesmo que **Digitalizar**.
+
+Ao abrir a janela com o scanner recém-ligado, espere uns 10 segundos: os botões só respondem depois do firmware. Se eles pararem de responder, reconecte o cabo.
+
 Ctrl com a roda do mouse aproxima a imagem. Ctrl + e Ctrl − mudam o tamanho da interface.
 
 Ao cancelar ou fechar no meio, a janela espera o scanner terminar a página, para o carro voltar à origem.
 
-Para experimentar sem o scanner: `V39II_SIMULATE=1 ./target/release/v39ii-gui`.
+Para experimentar sem o scanner: `V39II_SIMULATE=1 ./target/release/v39ii-gui`. Nesse modo, F1 a F4 fazem o papel dos quatro botões.
 
 ### Nos programas de digitalização
 

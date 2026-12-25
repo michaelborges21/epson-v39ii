@@ -7,7 +7,7 @@ Avance um marco por vez, com o aval do dono do projeto. O estado atual está no 
 - Cor e cinza em 8 bits, a 300, 600 e 1200 dpi.
 - 75 e 150 dpi por redução no computador.
 - 2400 dpi também entrou, depois da segunda gravação.
-- 4800 dpi e botões ficam para depois. A interface gráfica é o marco 5.
+- 4800 dpi fica para depois. A interface gráfica é o marco 5 e os botões, o 6.
 
 As capturas confirmaram 300, 600, 1200 e 2400 dpi pelo cabo.
 

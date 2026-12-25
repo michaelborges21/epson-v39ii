@@ -44,6 +44,25 @@ pub struct Reading<'a> {
     pub recorded: Option<&'a [u8]>,
 }
 
+/// Um dos quatro botões da frente.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    /// Iniciar.
+    Start,
+    /// Copiar.
+    Copy,
+    /// Enviar por e-mail.
+    Email,
+    /// Criar PDF.
+    Pdf,
+}
+
+/// Pergunta qual botão está apertado.
+///
+/// Não está nas nossas gravações: vem da documentação do V39 antigo
+/// (makkara/epson-v39, `PROTOCOL.md`) e foi confirmado no V39 II em 2026-12-25.
+const BUTTON: [u8; 2] = [0x1E, 0x85];
+
 /// Esperas. Os testes usam valores curtos.
 pub struct Timing {
     /// Limite de cada transferência USB.
@@ -107,6 +126,28 @@ impl<T: Transport> Protocol<T> {
         }
         self.wait_ready()?;
         Ok(upload)
+    }
+
+    /// Botão apertado desde a última consulta, com o scanner parado.
+    ///
+    /// Uma resposta fora do previsto encerra a conversa: se neste modelo o código
+    /// tiver outro sentido, o próximo comando poderia virar parâmetro dele.
+    pub fn pressed_button(&mut self) -> Result<Option<Button>, Error> {
+        self.wait_ready()?;
+        self.write(&BUTTON)?;
+        let reply = self.transport.read(1, self.timing.transfer)?;
+        match reply[..] {
+            [0] => Ok(None),
+            [1] => Ok(Some(Button::Start)),
+            [2] => Ok(Some(Button::Copy)),
+            [3] => Ok(Some(Button::Email)),
+            [4] => Ok(Some(Button::Pdf)),
+            _ => Err(Error::UnexpectedReply {
+                place: "botões".into(),
+                expected: "um byte de 00 a 04".into(),
+                received: preview(&reply),
+            }),
+        }
     }
 
     /// Repete o roteiro gravado, com a área de `plan` e a nossa calibração.

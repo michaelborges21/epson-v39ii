@@ -3,12 +3,14 @@
 mod app;
 mod crop;
 mod drawings;
+mod email;
 mod export;
 mod job;
 mod ocr;
 mod output;
 mod pages;
 mod raster;
+mod scanner;
 mod settings;
 mod stage;
 mod theme;
@@ -65,6 +67,8 @@ fn main() -> ExitCode {
             ..Default::default()
         })
         .run();
+    // Sair no meio de uma pergunta sobre os botões deixaria o scanner travado.
+    let _reserved = scanner::reserve();
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {

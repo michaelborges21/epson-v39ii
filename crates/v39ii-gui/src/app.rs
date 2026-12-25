@@ -11,13 +11,15 @@ use iced::futures::channel::oneshot;
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::image::{self, Allocation};
 use iced::{Event, Size, Subscription, Task, event, mouse, window};
-use v39ii_core::{Area, ScanSettings, find_scanners, simulation_enabled};
+use v39ii_core::{Area, Button, ScanSettings, find_scanners, simulation_enabled};
 
+use crate::email;
 use crate::export::{Destination, Export};
-use crate::job::{Finished, Job, Running, Scanned};
+use crate::job::{Delivery, Finished, Job, Running, Scanned};
 use crate::ocr;
 use crate::output;
 use crate::pages::{Page, Preview, Wanted};
+use crate::scanner;
 use crate::settings::{self, Format, Paper, Profile, Saved, Settings, Tone, Work};
 use crate::stage::{Gesture, Viewpoint};
 use crate::thumbnail::Pixels;
@@ -117,6 +119,9 @@ pub enum Message {
     Cancel,
     OpenFolder,
 
+    /// Um botão da frente do scanner.
+    Button(Button),
+
     /// Respostas da pergunta em aberto.
     SaveFirst,
     Discard,
@@ -148,6 +153,15 @@ pub enum Message {
     FileChosen(Option<PathBuf>),
     FolderChosen(Option<PathBuf>),
     Exported(Result<Vec<PathBuf>, String>),
+    Delivered(Result<Sent, String>),
+}
+
+/// Página de um botão do scanner, já em PDF.
+#[derive(Clone, Debug)]
+pub struct Sent {
+    file: PathBuf,
+    /// Se era para enviar, como foi abrir a mensagem.
+    email: Option<Result<(), String>>,
 }
 
 #[derive(Clone, Debug)]
@@ -208,6 +222,8 @@ pub struct App {
 
     pub running: Option<Running>,
     pub saving: Option<Saving>,
+    /// Página de um botão, guardada até o PDF dela estar pronto.
+    delivering: Option<Page>,
     pub choosing: bool,
     pub folder: PathBuf,
 
@@ -262,6 +278,7 @@ impl App {
             rendering: false,
             running: None,
             saving: None,
+            delivering: None,
             choosing: false,
             folder: saved.folder.clone().unwrap_or_else(output::default_folder),
             question: None,
@@ -281,6 +298,7 @@ impl App {
     pub fn subscription(&self) -> Subscription<Message> {
         let mut all = vec![
             keyboard::listen().map(Message::Key),
+            Subscription::run(scanner::buttons).map(Message::Button),
             window::close_requests().map(|_| Message::CloseRequested),
             window::resize_events().map(|_| Message::Resized),
         ];
@@ -377,14 +395,15 @@ impl App {
             Message::Remove(index) => self.remove(index),
             Message::Undo => self.undo(),
 
-            Message::Preview if self.is_ready() => self.start(true),
+            Message::Preview if self.is_ready() => self.start(true, None),
             Message::Scan if self.is_ready() => {
                 if self.settings.work == Work::Image && self.single.unsaved {
                     self.question = Some(Request::Scan);
                 } else {
-                    self.start(false);
+                    self.start(false, None);
                 }
             }
+            Message::Button(button) => return self.press(button),
             Message::Save if self.can_save() => {
                 return self.export(Destination::Folder(self.folder.clone()));
             }
@@ -470,6 +489,7 @@ impl App {
                 }
             }
             Message::Exported(saved) => return self.exported(saved),
+            Message::Delivered(sent) => return self.delivered(sent),
         }
         // O carro já voltou e a última parte da imagem já apareceu.
         if self
@@ -695,7 +715,27 @@ impl App {
         self.viewpoint = Viewpoint::default();
     }
 
-    fn start(&mut self, is_preview: bool) {
+    /// O scanner já ignora toques durante uma digitalização. Aqui caem os que vêm
+    /// com uma pergunta aberta ou enquanto a janela salva.
+    fn press(&mut self, button: Button) -> Task<Message> {
+        if !self.is_ready() {
+            return Task::none();
+        }
+        match button {
+            Button::Start => {
+                let _ = self.handle(Message::Scan);
+            }
+            Button::Pdf => self.start(false, Some(Delivery::Pdf)),
+            Button::Email => self.start(false, Some(Delivery::Email)),
+            Button::Copy => {
+                self.tell("O botão Copiar ainda não imprime. A impressão fica para depois.".into());
+            }
+        }
+        window::latest()
+            .and_then(|id| Task::batch([window::minimize(id, false), window::gain_focus(id)]))
+    }
+
+    fn start(&mut self, is_preview: bool, delivery: Option<Delivery>) {
         let scan = if is_preview {
             ScanSettings {
                 dpi: PREVIEW_DPI,
@@ -719,6 +759,7 @@ impl App {
         self.running = Some(Running {
             job: Job::start(scan, !is_preview),
             is_preview,
+            delivery,
             work: self.settings.work,
             tone: self.settings.tone,
             dpi: self.settings.dpi,
@@ -730,7 +771,7 @@ impl App {
 
     fn fulfil(&mut self, request: Request) -> Task<Message> {
         match request {
-            Request::Scan if self.is_ready() => self.start(false),
+            Request::Scan if self.is_ready() => self.start(false, None),
             Request::Scan => {}
             Request::Clear => self.clear(),
             Request::Close => return self.cancel_and_close(),
@@ -781,7 +822,12 @@ impl App {
                     running.picture,
                 ));
             }
-            Some(Ok(Finished::Complete(scanned))) => self.add_page(running, scanned),
+            // Fechando, a página foi cancelada tarde demais e não interessa mais.
+            Some(Ok(Finished::Complete(_))) if running.delivery.is_some() && self.closing => {}
+            Some(Ok(Finished::Complete(scanned))) => match running.delivery {
+                Some(delivery) => return self.deliver(delivery, running, scanned),
+                None => self.add_page(running, scanned),
+            },
             Some(Ok(Finished::Cancelled)) => {
                 self.select_last(running.work);
                 self.tell("Cancelado. O scanner está livre.".to_owned());
@@ -800,6 +846,94 @@ impl App {
             return iced::exit();
         }
         Task::none()
+    }
+
+    /// Grava em PDF, na pasta de destino, só a página que acabou de chegar.
+    fn deliver(&mut self, delivery: Delivery, running: Running, scanned: Scanned) -> Task<Message> {
+        let work = running.work;
+        self.next_id += 1;
+        let page = Page::new(self.next_id, running, scanned);
+        self.select_last(work);
+        let Some(page) = page else {
+            return Task::none();
+        };
+        // Quem pediu para fechar durante a leitura ainda quer o arquivo.
+        if self.question == Some(Request::Close) {
+            self.question = None;
+            self.after_save = Some(Request::Close);
+        }
+        let export = Export {
+            sheets: vec![page.sheet(self.settings.adjustments)],
+            format: Format::Pdf,
+            quality: self.settings.quality,
+            single_pdf: true,
+            ocr: self.settings.ocr && self.ocr_found == Some(true),
+            destination: Destination::Folder(self.folder.clone()),
+        };
+        self.delivering = Some(page);
+        let current = Arc::new(AtomicUsize::new(1));
+        self.saving = Some(Saving {
+            page: Arc::clone(&current),
+            total: 1,
+            work,
+        });
+        in_background(move || {
+            let file = export
+                .run(&current)
+                .map_err(|error| error.to_string())?
+                .pop()
+                .ok_or("nenhum arquivo foi gravado")?;
+            let email = (delivery == Delivery::Email)
+                .then(|| email::compose(&file).map_err(|error| error.to_string()));
+            Ok(Sent { file, email })
+        })
+        .map(|sent| Message::Delivered(sent.unwrap_or(Err("a gravação parou".to_owned()))))
+    }
+
+    fn delivered(&mut self, sent: Result<Sent, String>) -> Task<Message> {
+        self.saving = None;
+        let page = self.delivering.take();
+        let next = self.after_save.take();
+        let sent = match sent {
+            Ok(sent) => sent,
+            Err(message) => {
+                // A folha pode já ter saído do vidro: a página vai para a fila.
+                if let Some(page) = page {
+                    self.settings.work = Work::Document;
+                    self.document.pages.push(page);
+                    self.document.unsaved = true;
+                    self.select(self.document.pages.len() - 1);
+                }
+                self.fail(
+                    format!("não foi possível salvar: {message}"),
+                    Some("a página ficou na fila; tente salvar de novo"),
+                );
+                return Task::none();
+            }
+        };
+        let path = output::short_path(&sent.file);
+        let (text, hint) = match &sent.email {
+            None => (format!("Salvo em {path}"), None),
+            Some(Ok(())) => (
+                format!("Mensagem aberta com {path}"),
+                Some("Se o anexo não aparecer, arraste o arquivo da pasta.".to_owned()),
+            ),
+            Some(Err(error)) => (
+                format!("Salvo em {path}, mas o programa de e-mail não abriu: {error}"),
+                Some("Anexe o arquivo da pasta à sua mensagem.".to_owned()),
+            ),
+        };
+        self.toast = Some(Toast {
+            text,
+            hint,
+            is_error: matches!(sent.email, Some(Err(_))),
+            action: Some(("Abrir pasta", Message::OpenFolder)),
+        });
+        match next {
+            Some(Request::Close) => self.close_requested(),
+            Some(request) => self.fulfil(request),
+            None => Task::none(),
+        }
     }
 
     fn add_page(&mut self, running: Running, scanned: Scanned) {
@@ -1115,6 +1249,20 @@ impl App {
             self.menu = None;
             return Task::none();
         }
+        // Sem scanner, estas teclas fazem o papel dos botões, da esquerda para a
+        // direita.
+        if simulation_enabled() {
+            let button = match key {
+                Key::Named(Named::F1) => Some(Button::Pdf),
+                Key::Named(Named::F2) => Some(Button::Email),
+                Key::Named(Named::F3) => Some(Button::Copy),
+                Key::Named(Named::F4) => Some(Button::Start),
+                _ => None,
+            };
+            if let Some(button) = button {
+                return self.press(button);
+            }
+        }
         if self.question.is_some() || !modifiers.command() {
             return Task::none();
         }
@@ -1207,6 +1355,7 @@ mod tests {
         let running = Running {
             job: Job::idle(scan),
             is_preview: false,
+            delivery: None,
             work,
             tone: Tone::Color,
             dpi: 300,
@@ -1303,5 +1452,63 @@ mod tests {
         assert_eq!(app.settings.paper, Paper::Card);
         let _ = app.update(Message::ToggleCrop);
         assert_eq!((app.crop, app.settings.paper), (None, Paper::WholeGlass));
+    }
+
+    fn deliver(app: &mut App, delivery: Delivery) {
+        let mut scan = ScanSettings::default();
+        scan.area.bottom = 5.0;
+        let running = Running {
+            job: Job::idle(scan),
+            is_preview: false,
+            delivery: Some(delivery),
+            work: app.settings.work,
+            tone: Tone::Color,
+            dpi: 300,
+            picture: None,
+            uploading: false,
+            finished: Some(Ok(Finished::Complete(Scanned {
+                file: Some(TempImage::new().unwrap()),
+                thumbnail: Raster {
+                    width: 1,
+                    height: 1,
+                    channels: 3,
+                    data: vec![255; 3],
+                },
+                analysis: Analysis::default(),
+            }))),
+        };
+        app.running = Some(running);
+        // Não grava na pasta de verdade.
+        app.folder = std::env::temp_dir().join(format!("v39ii-gui-botao-{}", std::process::id()));
+        drop(app.finish());
+    }
+
+    #[test]
+    fn button_page_stays_out_of_the_queue_unless_saving_fails() {
+        let mut app = app(1);
+        app.document.unsaved = false;
+        deliver(&mut app, Delivery::Pdf);
+        assert!(app.saving.is_some() && !app.is_ready());
+        let _ = app.update(Message::Delivered(Ok(Sent {
+            file: PathBuf::from("/tmp/a.pdf"),
+            email: None,
+        })));
+        assert_eq!(ids(&app), [1]);
+        assert!(!app.document.unsaved && app.is_ready());
+
+        deliver(&mut app, Delivery::Email);
+        let _ = app.update(Message::Delivered(Err("disco cheio".to_owned())));
+        assert_eq!(ids(&app), [1, 3]);
+        assert!(app.document.unsaved);
+    }
+
+    #[test]
+    fn copy_only_warns_and_a_question_blocks_the_buttons() {
+        let mut app = app(1);
+        let _ = app.update(Message::Button(Button::Copy));
+        assert!(app.running.is_none() && app.toast.is_some());
+        let _ = app.update(Message::CloseRequested);
+        let _ = app.update(Message::Button(Button::Pdf));
+        assert!(app.running.is_none());
     }
 }

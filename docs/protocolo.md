@@ -13,7 +13,7 @@ Bulk OUT `0x02` e bulk IN `0x81`, com inteiros em little-endian. `06` é o "ok" 
 
 | Forma | Troca | Comandos |
 |---|---|---|
-| Pergunta | opcode, resposta | `1B 03`, `1B 13`, `1E 47`, `1E 53`, `1E 65`, `1E 92`, `1E 9F` |
+| Pergunta | opcode, resposta | `1B 03`, `1B 13`, `1E 47`, `1E 53`, `1E 65`, `1E 92`, `1E 9F`, `1E 85` (só botões) |
 | Ação | opcode, `06` | `1B 40`, `1E 05` |
 | Ajuste | opcode, `06`, parâmetros, `06` | os demais |
 | Consulta com parâmetro | opcode, `06`, parâmetros, resposta | `1E 83`, `1B 25`, `1E 87`, `1E 08` |
@@ -32,6 +32,20 @@ Cabeçalho de `1E 83` e `1E 84`: tipo u8, `00`, endereço u32, tamanho u32.
 | `58 00` | ocupado |
 
 O driver espera `18 00` antes de seguir e trata qualquer outro valor como erro.
+
+## Botões: `1E 85`
+
+Não aparece nas gravações. Veio da documentação do V39 antigo e foi confirmado no V39 II real em 2026-12-25. Devolve um byte, e nenhuma vez moveu o carro:
+
+| Resposta | Botão, da esquerda para a direita |
+|---|---|
+| `00` | nenhum |
+| `04` | PDF |
+| `03` | E-mail |
+| `02` | Copiar |
+| `01` | Iniciar |
+
+No V39 antigo, o scanner guarda o último toque até a próxima pergunta. No V39 II isso não foi testado, então a janela pergunta a cada 250 ms.
 
 ## Firmware [C]
 
