@@ -74,7 +74,7 @@ sudo apt install tesseract-ocr tesseract-ocr-por
 
 - **PDF:** digitaliza com os ajustes da tela e salva um PDF só com essa página na pasta de destino.
 - **E-mail:** faz o mesmo e abre uma mensagem com o PDF anexado. Alguns programas e o e-mail no navegador ignoram o anexo; nesse caso, arraste o arquivo da pasta.
-- **Copiar:** ainda não imprime, só avisa.
+- **Copiar:** imprime a página na impressora padrão do sistema, sem deixar arquivo. Só reduz o que não cabe na folha. Sem impressora instalada, avisa e não digitaliza.
 - **Iniciar:** faz o mesmo que **Digitalizar**.
 
 Ao abrir a janela com o scanner recém-ligado, espere uns 10 segundos: os botões só respondem depois do firmware. Se eles pararem de responder, reconecte o cabo.

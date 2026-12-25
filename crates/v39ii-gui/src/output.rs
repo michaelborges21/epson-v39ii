@@ -11,12 +11,16 @@ const PREFIX: &str = "digitalizacao-";
 pub struct TempImage(PathBuf);
 
 impl TempImage {
-    /// Cria um arquivo vazio com um nome livre.
+    /// Cria um PNG vazio com um nome livre.
     pub fn new() -> io::Result<Self> {
+        Self::with_extension("png")
+    }
+
+    pub fn with_extension(extension: &str) -> io::Result<Self> {
         let folder = cache_folder()?;
         fs::create_dir_all(&folder)?;
         for number in 1.. {
-            let path = folder.join(format!("{PREFIX}{}-{number}.png", process::id()));
+            let path = folder.join(format!("{PREFIX}{}-{number}.{extension}", process::id()));
             match File::create_new(&path) {
                 Ok(_) => return Ok(Self(path)),
                 Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}

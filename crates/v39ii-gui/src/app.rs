@@ -17,8 +17,9 @@ use crate::email;
 use crate::export::{Destination, Export};
 use crate::job::{Delivery, Finished, Job, Running, Scanned};
 use crate::ocr;
-use crate::output;
+use crate::output::{self, TempImage};
 use crate::pages::{Page, Preview, Wanted};
+use crate::print::{self, Problem};
 use crate::scanner;
 use crate::settings::{self, Format, Paper, Profile, Saved, Settings, Tone, Work};
 use crate::stage::{Gesture, Viewpoint};
@@ -121,6 +122,8 @@ pub enum Message {
 
     /// Um botão da frente do scanner.
     Button(Button),
+    /// Resposta da busca pela impressora, antes de copiar.
+    PrinterFound(Result<String, Problem>),
 
     /// Respostas da pergunta em aberto.
     SaveFirst,
@@ -156,12 +159,14 @@ pub enum Message {
     Delivered(Result<Sent, String>),
 }
 
-/// Página de um botão do scanner, já em PDF.
+/// O que aconteceu com a página de um botão do scanner.
 #[derive(Clone, Debug)]
-pub struct Sent {
-    file: PathBuf,
-    /// Se era para enviar, como foi abrir a mensagem.
-    email: Option<Result<(), String>>,
+pub enum Sent {
+    Saved(PathBuf),
+    /// Salva, e como foi abrir a mensagem.
+    Mailed(PathBuf, Result<(), String>),
+    /// Na fila desta impressora.
+    Printed(String),
 }
 
 #[derive(Clone, Debug)]
@@ -404,6 +409,11 @@ impl App {
                 }
             }
             Message::Button(button) => return self.press(button),
+            Message::PrinterFound(Ok(_)) if self.is_ready() => {
+                self.start(false, Some(Delivery::Print));
+            }
+            Message::PrinterFound(Ok(_)) => {}
+            Message::PrinterFound(Err(problem)) => self.fail(problem.to_string(), problem.hint()),
             Message::Save if self.can_save() => {
                 return self.export(Destination::Folder(self.folder.clone()));
             }
@@ -721,6 +731,7 @@ impl App {
         if !self.is_ready() {
             return Task::none();
         }
+        let mut task = Task::none();
         match button {
             Button::Start => {
                 let _ = self.handle(Message::Scan);
@@ -728,11 +739,15 @@ impl App {
             Button::Pdf => self.start(false, Some(Delivery::Pdf)),
             Button::Email => self.start(false, Some(Delivery::Email)),
             Button::Copy => {
-                self.tell("O botão Copiar ainda não imprime. A impressão fica para depois.".into());
+                // Antes de digitalizar: sem impressora, a leitura seria à toa.
+                let failed = || Err(Problem::Failed("a busca pela impressora parou".to_owned()));
+                task = in_background(print::printer)
+                    .map(move |found| Message::PrinterFound(found.unwrap_or_else(failed)));
             }
         }
-        window::latest()
-            .and_then(|id| Task::batch([window::minimize(id, false), window::gain_focus(id)]))
+        let show = window::latest()
+            .and_then(|id| Task::batch([window::minimize(id, false), window::gain_focus(id)]));
+        Task::batch([task, show])
     }
 
     fn start(&mut self, is_preview: bool, delivery: Option<Delivery>) {
@@ -848,7 +863,7 @@ impl App {
         Task::none()
     }
 
-    /// Grava em PDF, na pasta de destino, só a página que acabou de chegar.
+    /// Entrega em PDF só a página que acabou de chegar.
     fn deliver(&mut self, delivery: Delivery, running: Running, scanned: Scanned) -> Task<Message> {
         let work = running.work;
         self.next_id += 1;
@@ -867,7 +882,7 @@ impl App {
             format: Format::Pdf,
             quality: self.settings.quality,
             single_pdf: true,
-            ocr: self.settings.ocr && self.ocr_found == Some(true),
+            ocr: delivery != Delivery::Print && self.settings.ocr && self.ocr_found == Some(true),
             destination: Destination::Folder(self.folder.clone()),
         };
         self.delivering = Some(page);
@@ -877,17 +892,8 @@ impl App {
             total: 1,
             work,
         });
-        in_background(move || {
-            let file = export
-                .run(&current)
-                .map_err(|error| error.to_string())?
-                .pop()
-                .ok_or("nenhum arquivo foi gravado")?;
-            let email = (delivery == Delivery::Email)
-                .then(|| email::compose(&file).map_err(|error| error.to_string()));
-            Ok(Sent { file, email })
-        })
-        .map(|sent| Message::Delivered(sent.unwrap_or(Err("a gravação parou".to_owned()))))
+        in_background(move || send(delivery, export, &current))
+            .map(|sent| Message::Delivered(sent.unwrap_or(Err("a gravação parou".to_owned()))))
     }
 
     fn delivered(&mut self, sent: Result<Sent, String>) -> Task<Message> {
@@ -905,29 +911,34 @@ impl App {
                     self.select(self.document.pages.len() - 1);
                 }
                 self.fail(
-                    format!("não foi possível salvar: {message}"),
-                    Some("a página ficou na fila; tente salvar de novo"),
+                    message,
+                    Some("a página ficou na fila; dá para salvar por lá"),
                 );
                 return Task::none();
             }
         };
-        let path = output::short_path(&sent.file);
-        let (text, hint) = match &sent.email {
-            None => (format!("Salvo em {path}"), None),
-            Some(Ok(())) => (
-                format!("Mensagem aberta com {path}"),
+        let short = output::short_path;
+        let (text, hint) = match &sent {
+            Sent::Printed(printer) => (format!("Enviado para a impressora {printer}"), None),
+            Sent::Saved(file) => (format!("Salvo em {}", short(file)), None),
+            Sent::Mailed(file, Ok(())) => (
+                format!("Mensagem aberta com {}", short(file)),
                 Some("Se o anexo não aparecer, arraste o arquivo da pasta.".to_owned()),
             ),
-            Some(Err(error)) => (
-                format!("Salvo em {path}, mas o programa de e-mail não abriu: {error}"),
+            Sent::Mailed(file, Err(error)) => (
+                format!(
+                    "Salvo em {}, mas o programa de e-mail não abriu: {error}",
+                    short(file)
+                ),
                 Some("Anexe o arquivo da pasta à sua mensagem.".to_owned()),
             ),
         };
         self.toast = Some(Toast {
             text,
             hint,
-            is_error: matches!(sent.email, Some(Err(_))),
-            action: Some(("Abrir pasta", Message::OpenFolder)),
+            is_error: matches!(sent, Sent::Mailed(_, Err(_))),
+            action: (!matches!(sent, Sent::Printed(_)))
+                .then_some(("Abrir pasta", Message::OpenFolder)),
         });
         match next {
             Some(Request::Close) => self.close_requested(),
@@ -1280,6 +1291,34 @@ impl App {
     }
 }
 
+/// Grava a página e a leva ao destino do botão. O erro já vem pronto para mostrar.
+fn send(delivery: Delivery, mut export: Export, page: &AtomicUsize) -> Result<Sent, String> {
+    let unsaved = |error: std::io::Error| format!("não foi possível salvar: {error}");
+    // A cópia não deixa arquivo na pasta.
+    let copy = (delivery == Delivery::Print)
+        .then(|| TempImage::with_extension("pdf"))
+        .transpose()
+        .map_err(unsaved)?;
+    if let Some(copy) = &copy {
+        export.destination = Destination::File(copy.path().to_owned());
+    }
+    let file = export
+        .run(page)
+        .map_err(unsaved)?
+        .pop()
+        .ok_or("nenhum arquivo foi gravado")?;
+    match delivery {
+        Delivery::Pdf => Ok(Sent::Saved(file)),
+        Delivery::Email => {
+            let opened = email::compose(&file).map_err(|error| error.to_string());
+            Ok(Sent::Mailed(file, opened))
+        }
+        Delivery::Print => print::send(&file)
+            .map(Sent::Printed)
+            .map_err(|problem| problem.to_string()),
+    }
+}
+
 impl Saving {
     pub fn label(&self) -> String {
         format!(
@@ -1337,7 +1376,6 @@ fn in_background<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -
 #[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
-    use crate::output::TempImage;
     use crate::raster::{Analysis, Raster};
 
     fn app(pages: usize) -> App {
@@ -1489,10 +1527,9 @@ mod tests {
         app.document.unsaved = false;
         deliver(&mut app, Delivery::Pdf);
         assert!(app.saving.is_some() && !app.is_ready());
-        let _ = app.update(Message::Delivered(Ok(Sent {
-            file: PathBuf::from("/tmp/a.pdf"),
-            email: None,
-        })));
+        let _ = app.update(Message::Delivered(Ok(Sent::Saved(PathBuf::from(
+            "/tmp/a.pdf",
+        )))));
         assert_eq!(ids(&app), [1]);
         assert!(!app.document.unsaved && app.is_ready());
 
@@ -1503,12 +1540,14 @@ mod tests {
     }
 
     #[test]
-    fn copy_only_warns_and_a_question_blocks_the_buttons() {
+    fn copy_needs_a_printer_and_a_question_blocks_the_buttons() {
         let mut app = app(1);
-        let _ = app.update(Message::Button(Button::Copy));
-        assert!(app.running.is_none() && app.toast.is_some());
+        let _ = app.update(Message::PrinterFound(Err(Problem::NoPrinter)));
+        assert!(app.running.is_none());
+        assert!(app.toast.as_ref().is_some_and(|toast| toast.is_error));
         let _ = app.update(Message::CloseRequested);
         let _ = app.update(Message::Button(Button::Pdf));
+        let _ = app.update(Message::PrinterFound(Ok("HP".to_owned())));
         assert!(app.running.is_none());
     }
 }
