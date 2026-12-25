@@ -1,6 +1,7 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::{env, fmt, fs, thread};
 
 use sha2::{Digest, Sha256};
@@ -137,8 +138,7 @@ fn newest_package(folder: &Path) -> Option<PathBuf> {
         .map(|entry| entry.path())
 }
 
-/// Lê só o firmware de dentro do pacote. Tudo passa pela memória: nenhum outro
-/// arquivo do pacote chega ao disco.
+/// Lê só o firmware de dentro do pacote, sem extrair os outros arquivos.
 fn extract(source: &Path) -> Result<Vec<u8>, Error> {
     let unreadable = |cause| Error::PackageUnreadable {
         path: source.to_owned(),
@@ -169,11 +169,41 @@ fn from_bundle(bundle: &[u8]) -> io::Result<Option<Vec<u8>>> {
 }
 
 fn from_deb(deb: &[u8]) -> io::Result<Option<Vec<u8>>> {
-    let files = pipe("dpkg-deb", &["--fsys-tarfile", "-"], deb)?;
+    // O dpkg-deb do Ubuntu 26.04 (1.23) recusa a entrada padrão: compara o
+    // tamanho do pacote com o do pipe, que é zero. O arquivo se apaga sozinho.
+    let copy = TempCopy::new(deb)?;
+    let files = pipe(
+        "dpkg-deb",
+        &["--fsys-tarfile", &copy.0.to_string_lossy()],
+        &[],
+    )?;
     let suffix = format!("/{NAME}");
     match members(&files, "-tf", &suffix)?.first() {
         Some(name) => pipe("tar", &["-xOf", "-", "--no-wildcards", "--", name], &files).map(Some),
         None => Ok(None),
+    }
+}
+
+/// Arquivo na pasta temporária, apagado ao sair de uso.
+struct TempCopy(PathBuf);
+
+impl TempCopy {
+    fn new(content: &[u8]) -> io::Result<Self> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path = env::temp_dir().join(format!("v39ii-{}-{number}.deb", std::process::id()));
+        // Falha se o nome já existir, em vez de seguir um link de outro usuário.
+        let mut file = fs::File::create_new(&path)?;
+        let copy = Self(path);
+        file.write_all(content)?;
+        Ok(copy)
+    }
+}
+
+impl Drop for TempCopy {
+    fn drop(&mut self) {
+        // Sem o que fazer se falhar: o sistema limpa a pasta temporária.
+        let _ = fs::remove_file(&self.0);
     }
 }
 

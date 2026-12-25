@@ -184,9 +184,9 @@ impl Error {
                 "baixe o Epson Scan 2 para Linux (deb 64bit) no site da Epson; se ele estiver em \
                  outra pasta, rode `v39ii-cli install-firmware caminho-do-arquivo`",
             ),
-            Self::PackageUnreadable { .. } => {
-                Some("confira o caminho; se estiver certo, baixe de novo")
-            }
+            Self::PackageUnreadable { .. } => Some(
+                "a causa está na mensagem acima; se o arquivo estiver incompleto, baixe de novo",
+            ),
             Self::FirmwareMismatch { .. } => {
                 Some("use o esfw0282.bin do Epson Scan 2 6.7.80.0, sem alterações")
             }
