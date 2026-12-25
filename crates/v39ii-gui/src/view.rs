@@ -14,7 +14,7 @@ use v39ii_core::simulation_enabled;
 
 use crate::app::{App, Change, Menu, Message, Request, Toast, View, WindowAction};
 use crate::pages::Page;
-use crate::settings::{self, DPI_CHOICES, Format, Paper, Profile, Tone, Work};
+use crate::settings::{self, DPI_CHOICES, Format, NEUTRAL_GAMMA, Paper, Profile, Tone, Work};
 use crate::stage::{MAX_ZOOM, Stage, Viewpoint};
 use crate::{drawings, ocr, output, theme};
 
@@ -31,6 +31,8 @@ const CARD_HEIGHT: f32 = 130.0;
 const EDGE: f32 = 5.0;
 /// Quanto cada clique no zoom aumenta.
 const ZOOM_STEP: f32 = 1.25;
+/// Quanto a gama muda por vez, em centésimos.
+const GAMMA_STEP: i32 = 5;
 
 // Desenhos da fonte de ícones.
 const FILE: char = '\u{e0cc}';
@@ -390,30 +392,44 @@ impl App {
 
     fn image_fields(&self) -> Element<'_, Message> {
         let adjustments = self.settings.adjustments;
-        let level = |label, value: i32, change: fn(i32) -> Change| {
-            let shown = if value == 0 {
+        let percent = |value: i32| {
+            if value == 0 {
                 "0%".to_owned()
             } else {
                 format!("{value:+}%")
-            };
-            row![
-                text(label).size(BODY).width(61),
-                slider(-100..=100, value, move |value| Message::Change(change(
-                    value
-                )))
-                .default(0)
-                .height(15)
-                .style(theme::slide(true)),
-                text(shown).size(BODY).width(35).align_x(Right),
-            ]
-            .align_y(Center)
+            }
         };
+        // Em vinte avos, para o cursor andar de 0,05 em 0,05.
+        let gamma = i32::from(adjustments.gamma) / GAMMA_STEP;
         column![
             heading("Ajustes de Imagem"),
             space().height(8),
-            level("Brilho", adjustments.brightness, Change::Brightness),
+            level(
+                "Brilho",
+                -100..=100,
+                adjustments.brightness,
+                0,
+                percent(adjustments.brightness),
+                Change::Brightness,
+            ),
             space().height(9.5),
-            level("Contraste", adjustments.contrast, Change::Contrast),
+            level(
+                "Contraste",
+                -100..=100,
+                adjustments.contrast,
+                0,
+                percent(adjustments.contrast),
+                Change::Contrast,
+            ),
+            space().height(9.5),
+            level(
+                "Gama",
+                8..=32,
+                gamma,
+                20,
+                format!("{:.2}", f32::from(adjustments.gamma) / 100.0).replace('.', ","),
+                |step| Change::Gamma(u16::try_from(step * GAMMA_STEP).unwrap_or(NEUTRAL_GAMMA)),
+            ),
             space().height(9),
             checked_switch(
                 "Alinhamento Automático (Deskew)",
@@ -1270,6 +1286,27 @@ fn checked_switch<'a>(
             .size(16)
             .style(theme::switch)
             .on_toggle_maybe(is_enabled.then_some(move |is_on| Message::Change(change(is_on)))),
+    ]
+    .align_y(Center)
+    .into()
+}
+
+/// Ajuste com o valor escrito à direita. Ctrl + clique volta a `neutral`.
+fn level<'a>(
+    label: &'a str,
+    range: std::ops::RangeInclusive<i32>,
+    value: i32,
+    neutral: i32,
+    shown: String,
+    change: fn(i32) -> Change,
+) -> Element<'a, Message> {
+    row![
+        text(label).size(BODY).width(61),
+        slider(range, value, move |value| Message::Change(change(value)))
+            .default(neutral)
+            .height(15)
+            .style(theme::slide(true)),
+        text(shown).size(BODY).width(35).align_x(Right),
     ]
     .align_y(Center)
     .into()

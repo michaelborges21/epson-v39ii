@@ -96,7 +96,7 @@ Ou, sem instalar, rode `./target/release/v39ii-gui`.
 3. **Digitalizar** (Ctrl+Enter) acrescenta uma página à fila. Arraste as páginas para mudar a ordem, gire ou exclua cada uma.
 4. **Salvar Documento** (Ctrl+S) grava direto em `~/Documentos/Digitalizações`. A seta ao lado tem **Salvar como…** e a troca de pasta.
 
-Os formatos são PDF, PNG, JPEG e JPEG XL (só sem perdas). Os ajustes de imagem valem para todas as páginas e não mexem no que já foi lido. A cor e a resolução ficam presas à página quando ela é digitalizada.
+Os formatos são PDF, PNG, JPEG e JPEG XL (só sem perdas). Os ajustes de imagem (brilho, contraste, gama, alinhamento e limpeza do fundo) valem para todas as páginas e não mexem no que já foi lido. A cor e a resolução ficam presas à página quando ela é digitalizada.
 
 O texto pesquisável no PDF (OCR) usa o Tesseract. O pacote `.deb` já o traz; sem o pacote, instale à parte:
 

@@ -114,43 +114,78 @@ impl Export {
     }
 
     fn prepare(&self, sheet: &Sheet) -> io::Result<Finished> {
-        check_memory(sheet.file.path())?;
-        let mut image = Raster::load(sheet.file.path())?;
-        if sheet.dpi < sheet.scanned_dpi {
-            image = image.reduced(f64::from(sheet.dpi) / f64::from(sheet.scanned_dpi));
-        }
+        self.check_memory(sheet)?;
+        let path = sheet.file.path();
+        let image = if sheet.dpi < sheet.scanned_dpi {
+            let scale = f64::from(sheet.dpi) / f64::from(sheet.scanned_dpi);
+            sheet.look.apply(&Raster::load(path)?.reduced(scale))
+        } else {
+            sheet.look.open(path)?
+        };
         let mut finished = Finished {
-            image: sheet.look.apply(image),
+            image,
             dpi: sheet.dpi,
             black_white: sheet.look.is_black_white(),
             words: Vec::new(),
         };
         if self.ocr && self.format == Format::Pdf {
-            let copy = TempImage::new()?;
-            write_png(copy.path(), &finished)?;
-            finished.words = ocr::read(copy.path(), finished.dpi)?;
+            finished.words = read_words(&finished)?;
         }
         Ok(finished)
     }
+
+    /// Melhor recusar do que travar o computador.
+    fn check_memory(&self, sheet: &Sheet) -> io::Result<()> {
+        let decoder = png::Decoder::new(io::BufReader::new(File::open(sheet.file.path())?));
+        let reader = decoder.read_info()?;
+        let info = reader.info();
+        let pixels = info.width as usize * info.height as usize;
+        let opened = pixels * info.color_type.samples();
+        let done = if sheet.look.is_gray() { pixels } else { opened };
+        // Medido com páginas A4 de 2400 dpi. O codificador de JPEG XL usa mais
+        // duas vezes a imagem.
+        let needed = match self.format {
+            Format::Jxl => done * 3,
+            _ => done + done / 4,
+        };
+        let needed = if sheet.dpi < sheet.scanned_dpi {
+            needed.max(opened * 2)
+        } else {
+            needed
+        };
+        let available = fs::read_to_string("/proc/meminfo")?
+            .lines()
+            .find_map(|line| line.strip_prefix("MemAvailable:"))
+            .and_then(|line| line.split_whitespace().next()?.parse::<usize>().ok())
+            .unwrap_or(usize::MAX);
+        if needed / 1024 > available {
+            return Err(io::Error::other(
+                "falta memória para esta página; use uma resolução ou uma área menor",
+            ));
+        }
+        Ok(())
+    }
 }
 
-/// Uma página a 2400 dpi em cor ocupa 1,7 GB aberta, e os ajustes pedem outra
-/// cópia. Melhor recusar do que travar o computador.
-fn check_memory(path: &Path) -> io::Result<()> {
-    let decoder = png::Decoder::new(io::BufReader::new(File::open(path)?));
-    let reader = decoder.read_info()?;
-    let needed = reader.output_buffer_size().unwrap_or(usize::MAX) / 1024;
-    let available = fs::read_to_string("/proc/meminfo")?
-        .lines()
-        .find_map(|line| line.strip_prefix("MemAvailable:"))
-        .and_then(|line| line.split_whitespace().next()?.parse::<usize>().ok())
-        .unwrap_or(usize::MAX);
-    if needed.saturating_mul(5) / 2 > available {
-        return Err(io::Error::other(
-            "falta memória para esta página; use uma resolução ou uma área menor",
-        ));
+/// O Tesseract foi feito para uns 300 dpi e recusa imagens de mais de 2 GB.
+/// Acima disso, ele lê uma cópia reduzida.
+fn read_words(page: &Finished) -> io::Result<Vec<Word>> {
+    let copy = TempImage::new()?;
+    if page.dpi <= OCR_DPI {
+        write_png(copy.path(), page)?;
+        return ocr::read(copy.path(), page.dpi);
     }
-    Ok(())
+    let small = Finished {
+        image: page.image.reduced(f64::from(OCR_DPI) / f64::from(page.dpi)),
+        dpi: OCR_DPI,
+        // A média de preto e branco dá tons de cinza.
+        black_white: false,
+        words: Vec::new(),
+    };
+    write_png(copy.path(), &small)?;
+    let scale = f32::from(page.dpi) / f32::from(OCR_DPI);
+    let words = ocr::read(copy.path(), OCR_DPI)?;
+    Ok(words.into_iter().map(|word| word.scaled(scale)).collect())
 }
 
 /// Para estimar o tamanho, sem se importar com a resolução.
@@ -247,6 +282,8 @@ struct Document {
     next: i32,
 }
 
+/// Resolução em que o OCR lê a página.
+const OCR_DPI: u16 = 300;
 const CATALOG: Ref = Ref::new(1);
 const PAGES: Ref = Ref::new(2);
 const FONT: Ref = Ref::new(3);
@@ -417,7 +454,7 @@ fn windows_1252(text: &str) -> Vec<u8> {
 mod tests {
     use super::*;
     use crate::raster::Analysis;
-    use crate::settings::{Adjustments, Tone};
+    use crate::settings::{Adjustments, NEUTRAL_GAMMA, Tone};
 
     fn sheet(tone: Tone) -> Sheet {
         let image = Raster {
@@ -439,6 +476,7 @@ mod tests {
         let adjustments = Adjustments {
             brightness: 0,
             contrast: 0,
+            gamma: NEUTRAL_GAMMA,
             deskew: false,
             clean: false,
         };
