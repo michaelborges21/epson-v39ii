@@ -43,6 +43,12 @@ enum Command {
         #[arg(long)]
         firmware: Option<PathBuf>,
     },
+    /// Tira o firmware do pacote baixado da Epson, sem instalar o pacote
+    InstallFirmware {
+        /// Pacote .deb.tar.gz, .deb ou o esfw0282.bin (sem isto, procura o Epson Scan 2
+        /// instalado e depois o pacote em ~/Downloads)
+        source: Option<PathBuf>,
+    },
     /// Mostra por 30 segundos os botões apertados no scanner (não move o carro)
     Buttons {
         /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
@@ -104,6 +110,12 @@ fn main() -> ExitCode {
 }
 
 fn run(command: &Command) -> Result<()> {
+    // Não usa o scanner, então vem antes de procurar por ele.
+    if let Command::InstallFirmware { source } = command {
+        let path = Firmware::install(source.as_deref())?;
+        println!("OK: firmware conferido e guardado em {}", path.display());
+        return Ok(());
+    }
     let scanners = find_scanners()?;
     let first = scanners.first().ok_or(Error::NotFound)?;
     match command {
@@ -118,6 +130,7 @@ fn run(command: &Command) -> Result<()> {
             print_info(first);
             print_descriptors(&first.open()?)?;
         }
+        Command::InstallFirmware { .. } => {}
         Command::Firmware { firmware } => {
             let firmware = load_firmware(firmware.as_deref())?;
             if first.open()?.start_firmware(&firmware)? {

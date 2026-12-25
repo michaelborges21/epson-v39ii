@@ -39,14 +39,20 @@ To remove it: `sudo apt purge epson-v39ii`.
 
 ### The Epson firmware
 
-The scanner needs the file `esfw0282.bin`, which belongs to Epson and **is not in the package**. It is part of [Epson Scan 2 for Linux](https://support.epson.net/linux/en/epsonscan2.php). With Epson Scan 2 installed, the driver finds the file by itself.
+The scanner needs the file `esfw0282.bin`, which belongs to Epson and **is not in the package**. It is part of [Epson Scan 2 for Linux](https://support.epson.net/linux/en/epsonscan2.php). **You do not need to install Epson Scan 2:** downloading its package is enough.
 
-If you want to uninstall Epson's program later, keep a copy first:
+1. On Epson's page, download the **64-bit deb** package to `~/Downloads`. Do not install it.
+2. Run, without `sudo`:
 
-```bash
-mkdir -p ~/v39ii-firmware
-cp /usr/share/epsonscan2/esfw0282.bin ~/v39ii-firmware/
-```
+   ```bash
+   v39ii-cli install-firmware
+   ```
+
+The command takes only that file out of the package, checks that it is the tested firmware and stores it in `~/v39ii-firmware`. You do this once per user of the computer. If the package is in another folder, add its path at the end of the command. If Epson Scan 2 is already installed, the command copies the file from it, and you can uninstall it afterwards.
+
+The tested firmware is the one from version 6.7.80.0. If Epson changes it in another version, the command refuses the file and writes nothing.
+
+Use of the file follows Epson's license, which comes with the package. Read it first. It does not allow distributing the software to other people, which is why everyone downloads their own.
 
 ## Use
 

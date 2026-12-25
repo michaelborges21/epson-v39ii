@@ -37,6 +37,7 @@ cargo fmt --check
 cargo run -p v39ii-cli -- list          # não exige a regra udev
 cargo run -p v39ii-cli -- -v descriptors # abre o scanner e reserva a interface 0
 cargo run -p v39ii-cli -- firmware      # envia o firmware e espera o "pronto"
+cargo run -p v39ii-cli -- install-firmware # tira o firmware do pacote da Epson em ~/Downloads
 cargo run -p v39ii-cli -- buttons       # mostra os botões apertados; não move o carro
 cargo run -p v39ii-cli -- scan          # página inteira em cor; move o carro
 ./packaging/install-udev.sh             # instala a regra udev; pede sudo

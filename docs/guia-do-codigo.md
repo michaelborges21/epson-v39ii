@@ -160,7 +160,7 @@ Os nomes são em inglês, como é comum em código. A tradução vem em itálico
 | [`device.rs`](../crates/v39ii-core/src/device.rs) | *Aparelho.* Acha o scanner no USB, abre e oferece as operações principais | `find_scanners`, `Scanner` |
 | [`layout.rs`](../crates/v39ii-core/src/layout.rs) | *Disposição.* Lê a descrição USB do aparelho e confere se ela é a esperada | `Layout`, `bulk_pair` |
 | [`transport.rs`](../crates/v39ii-core/src/transport.rs) | *Transporte.* Envia e recebe bytes. É a peça que os testes trocam por um scanner emulado | `trait Transport` |
-| [`firmware.rs`](../crates/v39ii-core/src/firmware.rs) | *Firmware.* Acha o arquivo da Epson no disco e confere se é o certo, antes de qualquer envio | `Firmware::load` |
+| [`firmware.rs`](../crates/v39ii-core/src/firmware.rs) | *Firmware.* Acha o arquivo da Epson no disco, ou o tira do pacote baixado, e confere se é o certo, antes de qualquer envio | `Firmware::load` |
 | [`recipe.rs`](../crates/v39ii-core/src/recipe.rs) | *Receita.* Transforma o texto de um roteiro em uma lista de passos | `parse`, `Step` |
 | [`plan.rs`](../crates/v39ii-core/src/plan.rs) | *Plano.* Escolhe o roteiro e converte milímetros em passos do motor e linhas | `ScanPlan`, `Source` |
 | [`protocol.rs`](../crates/v39ii-core/src/protocol.rs) | *Protocolo.* Conduz a conversa: envia, confere a resposta e para no primeiro erro | `Protocol`, `Event`, `Button` |
