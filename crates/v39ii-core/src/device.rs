@@ -8,7 +8,7 @@ use nusb::{DeviceInfo, MaybeFuture};
 use tracing::debug;
 
 use crate::plan::ScanPlan;
-use crate::protocol::{Event, Protocol, Timing};
+use crate::protocol::{Button, Event, Protocol, Timing};
 use crate::stream;
 use crate::transport::UsbTransport;
 use crate::{
@@ -155,6 +155,18 @@ impl Scanner {
     /// Veja [`Error`]. Em qualquer falha, nada mais é enviado.
     pub fn start_firmware(&self, firmware: &Firmware) -> Result<bool, Error> {
         self.protocol()?.start(firmware)
+    }
+
+    /// Botão da frente apertado desde a última consulta. Um toque curto dura menos
+    /// de meio segundo, então consulte várias vezes por segundo.
+    /// O firmware já precisa estar carregado.
+    ///
+    /// # Errors
+    ///
+    /// Veja [`Error`]. Em qualquer falha, nada mais é enviado.
+    pub fn pressed_button(&self) -> Result<Option<Button>, Error> {
+        self.wait_worker();
+        self.protocol()?.pressed_button()
     }
 
     /// Digitaliza e espera o carro voltar. `on_event` recebe a imagem aos poucos.

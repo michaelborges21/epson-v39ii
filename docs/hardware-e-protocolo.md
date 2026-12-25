@@ -15,7 +15,7 @@ Situação em 2026-12-23. O que já se sabe do protocolo do cabo está em [proto
 | Bulk IN | `0x81`, 512 bytes |
 | Bulk OUT | `0x02`, 512 bytes |
 
-Não há endpoint de interrupção. O estado dos 4 botões deve ser consultado por comando, o que ainda não foi confirmado.
+Não há endpoint de interrupção. O estado dos 4 botões é consultado por comando.
 
 ## Correções à ficha técnica original
 
@@ -45,16 +45,17 @@ O scanner precisa receber o firmware a cada ligação, como a gravação mostrou
 
 ## O que falta descobrir
 
-A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em cinza, 300 dpi com o topo em 10 cm e 600 dpi em cor. A segunda cobre 1200 e 2400 dpi, cinza a 600 e 1200 e o cancelamento. Os botões ficam para um teste à parte.
+A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em cinza, 300 dpi com o topo em 10 cm e 600 dpi em cor. A segunda cobre 1200 e 2400 dpi, cinza a 600 e 1200 e o cancelamento.
 
 | Lacuna | Captura necessária |
 |---|---|
 | Resposta de erro do scanner | Ainda não vista em nenhuma captura |
 | 4800 dpi | O Epson Scan 2 recusou 210 mm de largura. Tentar uma área mais estreita |
-| Botões (fase 2) | Driver da Epson no Windows, ou teste direto depois de conhecer o protocolo |
 
-## Pista ainda não autorizada
+## Pista do V39 antigo
 
 O projeto [makkara/epson-v39](https://github.com/makkara/epson-v39) (GPL-2+) documenta o V39 antigo. O autor relata que os dois firmwares usam os mesmos comandos USB, mais um novo, com sensor e circuito analógico diferentes. Nada disso foi testado no V39 II.
 
-Parte dessa documentação veio da análise de binários da Epson, e o uso dela depende do dono do projeto. Por isso, os bytes não estão reproduzidos aqui. Se ele aceitar, trate tudo como hipótese a confirmar nas capturas.
+Parte dessa documentação veio da análise de binários da Epson. Em 2026-12-25, o dono autorizou consultá-la para achar o comando dos botões. Outros usos dependem de nova autorização.
+
+Foi assim que chegamos a `1E 85`, confirmado no V39 II real em 2026-12-25. Os códigos estão em [protocolo.md](protocolo.md). `1B 03`, `1E 65`, `1E 9F` e `1E 53` não mudam com os botões.
