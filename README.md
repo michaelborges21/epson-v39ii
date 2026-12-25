@@ -1,97 +1,54 @@
-# epson-v39ii
+# Epson V39 II no Linux
 
-Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (GT-S660) no Linux.
+Driver livre, em Rust, para o scanner **Epson Perfection V39 II** (GT-S660, USB `04b8:013f`), com janela própria.
+
+*Free Linux driver for the Epson Perfection V39 II (GT-S660) scanner, written in Rust, with a desktop app and a SANE backend. The app and the docs are in Portuguese.*
+
+![Janela do programa com uma prévia, o recorte e a lista de páginas](docs/imagens/janela.png)
+
+*A janela com o scanner simulado, que mostra uma imagem de teste.*
+
+- **Janela:** prévia, recorte, várias páginas, ajustes de imagem e texto pesquisável (OCR em português). Salva em PDF, PNG, JPEG e JPEG XL.
+- **Outros programas:** funciona no simple-scan (Digitalizador de Documentos) e no `scanimage`.
+- **Resolução:** cor e cinza, de 75 a 2400 dpi. A página inteira a 2400 dpi leva quase 7 minutos.
+- **Botões do scanner:** PDF, E-mail, Copiar e Iniciar, com a janela aberta.
+
+Testado em um V39 II real, no Ubuntu 26.04. Veja [o que está provado e o que ainda falta testar](docs/como-foi-feito.md#o-que-está-provado-e-o-que-não-está).
 
 Projeto independente, sem vínculo com a Epson.
 
-Quer saber como ele nasceu, ou fazer o mesmo com outro scanner? Leia [Como se fez e como se faz](docs/como-foi-feito.md).
-
-**Estado:** marco 4, em teste. O driver digitaliza em cor e em cinza, de 75 a 2400 dpi, pela linha de comando, pelo `scanimage` e pelo simple-scan (Digitalizador de Documentos). No scanner real, a página inteira em cor a 300 dpi já saiu pela linha de comando e pelo simple-scan. De 600 a 2400 dpi, faixas de 5 a 15 mm também saíram certas, e a página inteira em cor terminou sem erro. A de 2400 dpi leva quase 7 minutos.
-
 ## Instalar
 
-O pacote `.deb` instala tudo de uma vez: a janela no menu de aplicativos, o `v39ii-cli`, o backend SANE e a permissão de acesso ao scanner. É para Ubuntu 26.04, x86_64.
+Para **Ubuntu 26.04, x86_64**.
 
-Se você já usou os scripts `install-*.sh`, desfaça-os **antes** de instalar o pacote. Sem isso, o menu continua abrindo a janela antiga:
+1. **[Baixe o arquivo `.deb` da versão mais recente](https://github.com/michaelborges21/epson-v39ii/releases/latest)**.
+2. Na pasta dele, rode:
 
-```bash
-./packaging/uninstall-gui.sh
-./packaging/uninstall-sane.sh
-sudo rm -f /etc/udev/rules.d/65-epson-v39ii.rules
-```
+   ```bash
+   sudo apt install ./epson-v39ii_*_amd64.deb
+   ```
 
-Depois, dê dois cliques no arquivo ou rode, na pasta dele:
+3. Consiga o firmware, como explica a próxima seção.
+4. Reconecte o cabo do scanner e abra **Epson V39 II** nos aplicativos.
 
-```bash
-sudo apt install ./epson-v39ii_*_amd64.deb
-```
-
-O firmware `esfw0282.bin` é da Epson e não vem no pacote. Copie-o do Epson Scan 2 para `~/v39ii-firmware`.
+Já usou os scripts `install-*.sh`? [Desfaça-os](#desinstalar-o-que-veio-dos-scripts) **antes** de instalar o pacote. Sem isso, o menu continua abrindo a janela antiga.
 
 Para remover: `sudo apt purge epson-v39ii`.
 
-### Gerar o pacote
+### O firmware da Epson
+
+O scanner precisa do arquivo `esfw0282.bin`, que é da Epson e **não vem no pacote**. Ele faz parte do [Epson Scan 2 para Linux](https://support.epson.net/linux/en/epsonscan2.php). Com o Epson Scan 2 instalado, o driver o encontra sozinho.
+
+Para poder desinstalar o programa da Epson depois, guarde uma cópia antes:
 
 ```bash
-sudo apt install cargo dpkg-dev
-cargo install cargo-deb --locked
-./packaging/build-deb.sh         # o arquivo sai em target/debian
+mkdir -p ~/v39ii-firmware
+cp /usr/share/epsonscan2/esfw0282.bin ~/v39ii-firmware/
 ```
-
-A receita fica em `crates/v39ii-gui/Cargo.toml`, em `[package.metadata.deb]`. A versão vem do `Cargo.toml` da raiz.
-
-### Instalar sem o pacote
-
-Para desenvolver, os scripts instalam direto do código compilado. Não os use junto com o pacote: os dois gravam o backend SANE no mesmo lugar.
-
-```bash
-sudo apt install cargo acl sane-utils
-cargo build --release
-./packaging/install-udev.sh
-./packaging/install-sane.sh
-```
-
-Os scripts pedem `sudo` só para copiar arquivos e recarregar a regra udev. A regra libera o scanner para quem está com a sessão aberta no computador e para o grupo `scanner`.
 
 ## Usar
 
-Sem `sudo`. Com o pacote instalado, troque `./target/release/v39ii-cli` por `v39ii-cli`:
-
-```bash
-./target/release/v39ii-cli list
-./target/release/v39ii-cli descriptors
-```
-
-- `list` mostra os scanners conectados. Funciona mesmo sem a regra udev.
-- `descriptors` abre o scanner, reserva a interface 0 e mostra os endpoints.
-- `-v` mostra o passo a passo.
-
-### Digitalizar pela linha de comando
-
-Feche o Epson Scan 2 e o simple-scan, ponha a folha no vidro e rode:
-
-```bash
-./target/release/v39ii-cli scan                          # página inteira, cor, 300 dpi
-./target/release/v39ii-cli scan --mode gray --dpi 150 -o folha.png
-./target/release/v39ii-cli scan --height 15              # só uma faixa de 15 mm
-```
-
-O firmware `esfw0282.bin` é enviado sozinho quando falta. Ele é procurado em `~/v39ii-firmware` e em `/usr/share/epsonscan2`; outro lugar, só no `v39ii-cli`, com `--firmware caminho`.
-
-Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diagnóstico.
-
-**Se o scanner travar:** o driver para de enviar comandos no primeiro erro. Tire o cabo USB, espere 10 segundos e reconecte. No `v39ii-cli scan`, o Ctrl+C descarta a imagem, mas o scanner termina a página; um segundo Ctrl+C sai na hora e exige reconectar o cabo. No simple-scan e no `scanimage`, cancelar funciona, mas o scanner termina a página antes de aceitar outra.
-
-### Digitalizar pela janela
-
-Com o pacote, abra "Epson V39 II" nos aplicativos. Sem ele:
-
-```bash
-cargo build --release
-./packaging/install-gui.sh       # não pede sudo; põe "Epson V39 II" nos aplicativos
-```
-
-Ou, sem instalar, rode `./target/release/v39ii-gui`.
+### Pela janela
 
 1. Escolha um **perfil** ou ajuste os campos. O botão ao lado guarda os ajustes no perfil.
 2. **Prévia** (Ctrl+P) lê o vidro inteiro. Arraste sobre ela para desenhar o recorte, ou escolha um tamanho, como A4.
@@ -100,11 +57,7 @@ Ou, sem instalar, rode `./target/release/v39ii-gui`.
 
 Os formatos são PDF, PNG, JPEG e JPEG XL (só sem perdas). Os ajustes de imagem (brilho, contraste, gama, alinhamento e limpeza do fundo) valem para todas as páginas e não mexem no que já foi lido. A cor e a resolução ficam presas à página quando ela é digitalizada.
 
-O texto pesquisável no PDF (OCR) usa o Tesseract. O pacote `.deb` já o traz; sem o pacote, instale à parte:
-
-```bash
-sudo apt install tesseract-ocr tesseract-ocr-por
-```
+O texto pesquisável no PDF (OCR) usa o Tesseract. O pacote `.deb` já o traz; se ele faltar, a janela mostra como instalar.
 
 **Botões do scanner**, com a janela aberta (também minimizada), da esquerda para a direita:
 
@@ -119,9 +72,7 @@ Ctrl com a roda do mouse aproxima a imagem. Ctrl + e Ctrl − mudam o tamanho da
 
 Ao cancelar ou fechar no meio, a janela espera o scanner terminar a página, para o carro voltar à origem.
 
-Para experimentar sem o scanner: `V39II_SIMULATE=1 ./target/release/v39ii-gui`. Nesse modo, F1 a F4 fazem o papel dos quatro botões.
-
-### Nos programas de digitalização
+### Em outros programas
 
 ```bash
 scanimage -L
@@ -133,34 +84,23 @@ A lista deve mostrar `Epson Perfection V39 II`. Para digitalizar, use o simple-s
 scanimage -d v39ii:usb:001:015 --mode Color --resolution 300 --format=png -o digitalizacao.png
 ```
 
-Para testar sem o scanner, ligue o simulado. Ele não usa o USB:
+Ao cancelar, o scanner termina a página antes de aceitar outra.
+
+### Pela linha de comando
+
+Feche o Epson Scan 2 e o simple-scan, ponha a folha no vidro e rode, sem `sudo`:
 
 ```bash
-V39II_SIMULATE=1 scanimage -d v39ii:simulated --format=png -o teste.png
-V39II_SIMULATE=1 simple-scan
+v39ii-cli scan                          # página inteira, cor, 300 dpi
+v39ii-cli scan --mode gray --dpi 150 -o folha.png
+v39ii-cli scan --height 15              # só uma faixa de 15 mm
+v39ii-cli list                          # mostra os scanners conectados
+v39ii-cli descriptors                   # abre o scanner e mostra os endpoints
 ```
 
-A imagem tem barras coloridas em cima, um degradê embaixo e um quadrado preto no canto superior esquerdo.
+Com `-v`, ele mostra o passo a passo. O firmware é enviado sozinho quando falta; para usar um arquivo em outra pasta, passe `--firmware caminho`. Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diagnóstico.
 
-### Desinstalar o que veio dos scripts
-
-```bash
-./packaging/uninstall-gui.sh
-./packaging/uninstall-sane.sh
-sudo rm /etc/udev/rules.d/65-epson-v39ii.rules   # só se quiser tirar também a permissão
-```
-
-## Descritores esperados
-
-| Campo | Valor |
-|---|---|
-| ID USB | `04b8:013f` |
-| Classe | `ff/ff/ff` |
-| Interface | 0, alternate setting 0 |
-| Bulk IN | `0x81`, 512 bytes |
-| Bulk OUT | `0x02`, 512 bytes |
-
-Não há endpoint de interrupção.
+O Ctrl+C descarta a imagem, mas o scanner termina a página. Um segundo Ctrl+C sai na hora e exige reconectar o cabo.
 
 ## Problemas comuns
 
@@ -177,7 +117,80 @@ O SANE só repassa um código de erro. Para ver a mensagem completa do driver, u
 
 Para conferir a permissão, use `getfacl` no caminho que o `list` mostra. Seu usuário deve aparecer com `rw-`.
 
-## Organização
+## Para quem desenvolve
+
+Quer saber como o driver nasceu, ou fazer o mesmo com outro scanner? Leia [Como se fez e como se faz](docs/como-foi-feito.md). O protocolo está em [docs/protocolo.md](docs/protocolo.md).
+
+### Compilar e testar
+
+Exige Rust 1.93 ou mais novo. Os testes não precisam do scanner.
+
+```bash
+cargo build --release
+cargo test
+V39II_SIMULATE=1 ./target/release/v39ii-gui     # janela, sem o scanner
+```
+
+Na janela com o scanner simulado, F1 a F4 fazem o papel dos quatro botões.
+
+O scanner simulado também aparece nos outros programas, com o backend SANE instalado:
+
+```bash
+V39II_SIMULATE=1 scanimage -d v39ii:simulated --format=png -o teste.png
+V39II_SIMULATE=1 simple-scan
+```
+
+A imagem tem barras coloridas em cima, um degradê embaixo e um quadrado preto no canto superior esquerdo.
+
+### Instalar sem o pacote
+
+Para desenvolver, os scripts instalam direto do código compilado. Não os use junto com o pacote: os dois gravam o backend SANE no mesmo lugar.
+
+```bash
+sudo apt install cargo acl sane-utils
+cargo build --release
+./packaging/install-udev.sh
+./packaging/install-sane.sh
+./packaging/install-gui.sh       # não pede sudo; põe a janela nos aplicativos
+```
+
+Os outros scripts pedem `sudo` só para copiar arquivos e recarregar a regra udev. A regra libera o scanner para quem está com a sessão aberta no computador e para o grupo `scanner`.
+
+### Gerar o pacote
+
+```bash
+sudo apt install cargo dpkg-dev
+cargo install cargo-deb --locked
+./packaging/build-deb.sh         # o arquivo sai em target/debian
+```
+
+A receita fica em `crates/v39ii-gui/Cargo.toml`, em `[package.metadata.deb]`. A versão vem do `Cargo.toml` da raiz.
+
+### Desinstalar o que veio dos scripts
+
+Na pasta do repositório:
+
+```bash
+./packaging/uninstall-gui.sh
+./packaging/uninstall-sane.sh
+sudo rm -f /etc/udev/rules.d/65-epson-v39ii.rules
+```
+
+Faça isso antes de instalar o pacote: depois, o `uninstall-sane.sh` apaga a biblioteca dele.
+
+### Descritores esperados
+
+| Campo | Valor |
+|---|---|
+| ID USB | `04b8:013f` |
+| Classe | `ff/ff/ff` |
+| Interface | 0, alternate setting 0 |
+| Bulk IN | `0x81`, 512 bytes |
+| Bulk OUT | `0x02`, 512 bytes |
+
+Não há endpoint de interrupção.
+
+### Organização
 
 - `crates/v39ii-core`: acesso USB e erros, sem depender da linha de comando nem do SANE.
 - `crates/v39ii-cli`: o programa `v39ii-cli`.
@@ -185,7 +198,7 @@ Para conferir a permissão, use `getfacl` no caminho que o `list` mostra. Seu us
 - `crates/sane-v39ii`: a biblioteca `libsane-v39ii.so.1`, que o SANE carrega.
 - `packaging`: a regra udev, o registro no SANE, os scripts de instalação e o do pacote `.deb`.
 
-### Bindings do SANE
+#### Bindings do SANE
 
 `crates/sane-v39ii/src/sys.rs` descreve em Rust os tipos do `sane.h`. Ele foi gerado do `sane.h` 1.4.0 e só precisa ser refeito se esse arquivo mudar:
 
