@@ -58,6 +58,7 @@ assets = [
     ["../../packaging/udev/65-epson-v39ii.rules", "usr/lib/udev/rules.d/", "644"],
     ["../../packaging/desktop/v39ii-gui.desktop", "usr/share/applications/", "644"],
     ["../../README.md", "usr/share/doc/epson-v39ii/", "644"],
+    ["../../README.pt-BR.md", "usr/share/doc/epson-v39ii/", "644"],
     ["fonts/LICENCA-*.txt", "usr/share/doc/epson-v39ii/", "644"],
     ["../../packaging/deb/licencas-de-terceiros.txt", "usr/share/doc/epson-v39ii/", "644"],
 ]

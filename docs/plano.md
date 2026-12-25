@@ -1,3 +1,5 @@
+[🇺🇸 English](plan.md) · **🇧🇷 Português**
+
 # Plano do driver
 
 Avance um marco por vez, com o aval do dono do projeto. O estado atual está no `CLAUDE.md`.

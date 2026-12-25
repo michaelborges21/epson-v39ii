@@ -1,3 +1,5 @@
+[🇺🇸 English](code-guide.md) · **🇧🇷 Português**
+
 # Guia do código para quem está aprendendo Rust
 
 Quem aprende Rust abre um projeto e procura o `main.rs`. Aqui há **dois**, e boa parte do código não está em nenhum deles. Este guia mostra por onde começar, o que cada pasta guarda e o que cada arquivo `.rs` faz.
@@ -79,9 +81,10 @@ epson-v39ii/
 │   └── sane-v39ii/         a ligação com o SANE
 │       ├── build.rs        roda antes da compilação
 │       └── src/
-├── docs/                   os documentos, como este
+├── docs/                   os documentos, como este, em português e em inglês
 │   ├── imagens/            a foto da janela usada no README
-│   └── versoes/            o que mudou em cada versão
+│   ├── releases/           o que mudou em cada versão, em inglês
+│   └── versoes/            o mesmo, em português
 ├── packaging/              scripts que instalam e que geram o pacote
 │   ├── deb/                textos e scripts que vão dentro do .deb
 │   ├── desktop/            o atalho da janela no menu de aplicativos
@@ -92,7 +95,7 @@ epson-v39ii/
 
 Cada crate tem também o próprio `Cargo.toml`, com o nome, as dependências e o tipo do resultado.
 
-Na raiz ainda ficam o [`README.md`](../README.md) (instalar e usar), o [`LICENSE`](../LICENSE) e o [`NOTICE`](../NOTICE) (licença e avisos) e o [`CLAUDE.md`](../CLAUDE.md) (regras do projeto para o assistente de código).
+Na raiz ainda ficam o [`README.md`](../README.md) (instalar e usar, em inglês) e a [versão em português](../README.pt-BR.md), o [`LICENSE`](../LICENSE) e o [`NOTICE`](../NOTICE) (licença e avisos) e o [`CLAUDE.md`](../CLAUDE.md) (regras do projeto para o assistente de código).
 
 ## Por onde começar a ler
 
