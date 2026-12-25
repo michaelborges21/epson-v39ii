@@ -24,7 +24,7 @@ Esta tabela envelhece: confira `git log origin/main` e os pull requests abertos,
 
 ## Decisões em aberto (pergunte, não presuma)
 
-1. **Driver do V39 antigo** ([makkara/epson-v39](https://github.com/makkara/epson-v39), GPL-2+): usar ou não a documentação dele como pista. Parte dela veio da análise de binários da Epson. O caminho escolhido parte das capturas. Até a resposta, não use esse material. Mesmo com um sim, não copie código sem decidir a licença.
+1. **Driver do V39 antigo** ([makkara/epson-v39](https://github.com/makkara/epson-v39), GPL-2+): em 2026-12-25 o dono autorizou ler a documentação dele para achar o comando dos botões. Para outros usos, pergunte. Parte dela veio da análise de binários da Epson. Trate tudo como hipótese a confirmar no V39 II e não copie código: a licença deste repositório ainda não foi decidida.
 2. **Licença deste repositório:** ainda não escolhida.
 
 ## Comandos
@@ -37,7 +37,7 @@ cargo fmt --check
 cargo run -p v39ii-cli -- list          # não exige a regra udev
 cargo run -p v39ii-cli -- -v descriptors # abre o scanner e reserva a interface 0
 cargo run -p v39ii-cli -- firmware      # envia o firmware e espera o "pronto"
-cargo run -p v39ii-cli -- buttons       # teste guiado dos botões; não move o carro
+cargo run -p v39ii-cli -- buttons       # mostra os botões apertados; não move o carro
 cargo run -p v39ii-cli -- scan          # página inteira em cor; move o carro
 ./packaging/install-udev.sh             # instala a regra udev; pede sudo
 

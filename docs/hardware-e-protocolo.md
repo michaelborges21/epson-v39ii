@@ -51,10 +51,12 @@ A primeira captura cobre o envio do firmware, 300 dpi em cor (duas vezes) e em c
 |---|---|
 | Resposta de erro do scanner | Ainda não vista em nenhuma captura |
 | 4800 dpi | O Epson Scan 2 recusou 210 mm de largura. Tentar uma área mais estreita |
-| Botões | Gravar o driver da Epson no Windows, com os 4 botões apertados. Em 2026-12-24, `v39ii-cli buttons` rodou no scanner real: `1B 03`, `1E 65`, `1E 9F` e `1E 53` não mudaram com nenhum botão |
+| Botões | Confirmar `1E 85` no scanner real com `v39ii-cli buttons` (veja abaixo). Em 2026-12-24, `1B 03`, `1E 65`, `1E 9F` e `1E 53` não mudaram com nenhum botão |
 
-## Pista ainda não autorizada
+## Pista do V39 antigo
 
 O projeto [makkara/epson-v39](https://github.com/makkara/epson-v39) (GPL-2+) documenta o V39 antigo. O autor relata que os dois firmwares usam os mesmos comandos USB, mais um novo, com sensor e circuito analógico diferentes. Nada disso foi testado no V39 II.
 
-Parte dessa documentação veio da análise de binários da Epson, e o uso dela depende do dono do projeto. Por isso, os bytes não estão reproduzidos aqui. Se ele aceitar, trate tudo como hipótese a confirmar nas capturas.
+Parte dessa documentação veio da análise de binários da Epson. Em 2026-12-25, o dono autorizou consultá-la para achar o comando dos botões. Outros usos dependem de nova autorização.
+
+**Botões [hipótese]:** segundo o [PROTOCOL.md](https://github.com/makkara/epson-v39/blob/master/PROTOCOL.md), a consulta `1E 85` devolve um byte: `00` nenhum, `01` Start, `02` Copy, `03` E-mail e `04` PDF. O scanner guarda o último toque até a leitura seguinte. O autor confirmou no V39 antigo; falta confirmar no V39 II. O driver encerra a conversa se vier outra resposta.

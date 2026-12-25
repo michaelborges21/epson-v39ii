@@ -13,8 +13,6 @@ use crate::transport::Transport;
 
 const ACK: u8 = 0x06;
 const STATUS: [u8; 2] = [0x1B, 0x03];
-/// Estado "pronto".
-const READY: [u8; 2] = [0x18, 0x00];
 /// Leva o carro ao topo da área.
 const MOVE: [u8; 2] = [0x1E, 0x05];
 /// Encerra a varredura. O "ok" só vem quando o carro chega à origem.
@@ -46,24 +44,25 @@ pub struct Reading<'a> {
     pub recorded: Option<&'a [u8]>,
 }
 
-/// Resposta do scanner parado a uma consulta conhecida.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct IdleReply {
-    /// Consulta, em hexadecimal.
-    pub query: &'static str,
-    /// Conteúdo cru.
-    pub data: Vec<u8>,
+/// Um dos quatro botões da frente.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Button {
+    /// Iniciar.
+    Start,
+    /// Copiar.
+    Copy,
+    /// Enviar por e-mail.
+    Email,
+    /// Criar PDF.
+    Pdf,
 }
 
-/// Consultas sem parâmetros que o Epson Scan 2 faz antes de mover o carro.
-/// Nenhuma muda ajustes nem liga o motor nas gravações.
-const IDLE_QUERIES: [(&str, [u8; 2]); 3] = [
-    ("1e 65", [0x1E, 0x65]),
-    ("1e 9f", [0x1E, 0x9F]),
-    ("1e 53", [0x1E, 0x53]),
-];
-/// Maior resposta aceita nessas consultas: um pacote USB.
-const IDLE_REPLY_MAX: usize = 512;
+/// Pergunta qual botão está apertado.
+///
+/// Não está nas nossas gravações: vem da documentação do V39 antigo
+/// (makkara/epson-v39, `PROTOCOL.md`), que o dono autorizou como pista.
+/// TODO(protocol-capture): confirmar no V39 II.
+const BUTTON: [u8; 2] = [0x1E, 0x85];
 
 /// Esperas. Os testes usam valores curtos.
 pub struct Timing {
@@ -130,32 +129,26 @@ impl<T: Transport> Protocol<T> {
         Ok(upload)
     }
 
-    /// Faz uma rodada de consultas com o scanner parado, para procurar os botões.
+    /// Botão apertado desde a última consulta, com o scanner parado.
     ///
-    /// Os bytes voltam sem conferência, porque é a mudança deles que interessa.
-    /// Se o estado não for "pronto", a rodada para nele: não se sabe se o scanner
-    /// aceita outro comando nessa hora.
-    ///
-    /// TODO(protocol-capture): nenhuma gravação mostra um botão apertado.
-    pub fn idle_replies(&mut self) -> Result<Vec<IdleReply>, Error> {
-        let status = self.query(STATUS)?;
-        let ready = status == READY;
-        let mut replies = vec![IdleReply {
-            query: "1b 03",
-            data: status,
-        }];
-        if ready {
-            for (query, opcode) in IDLE_QUERIES {
-                let data = self.query(opcode)?;
-                replies.push(IdleReply { query, data });
-            }
+    /// Uma resposta fora do previsto encerra a conversa: se neste modelo o código
+    /// tiver outro sentido, o próximo comando poderia virar parâmetro dele.
+    pub fn pressed_button(&mut self) -> Result<Option<Button>, Error> {
+        self.wait_ready()?;
+        self.write(&BUTTON)?;
+        let reply = self.transport.read(1, self.timing.transfer)?;
+        match reply[..] {
+            [0] => Ok(None),
+            [1] => Ok(Some(Button::Start)),
+            [2] => Ok(Some(Button::Copy)),
+            [3] => Ok(Some(Button::Email)),
+            [4] => Ok(Some(Button::Pdf)),
+            _ => Err(Error::UnexpectedReply {
+                place: "botões".into(),
+                expected: "um byte de 00 a 04".into(),
+                received: preview(&reply),
+            }),
         }
-        Ok(replies)
-    }
-
-    fn query(&mut self, opcode: [u8; 2]) -> Result<Vec<u8>, Error> {
-        self.write(&opcode)?;
-        self.transport.read(IDLE_REPLY_MAX, self.timing.transfer)
     }
 
     /// Repete o roteiro gravado, com a área de `plan` e a nossa calibração.

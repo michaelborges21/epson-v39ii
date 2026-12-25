@@ -43,7 +43,7 @@ enum Command {
         #[arg(long)]
         firmware: Option<PathBuf>,
     },
-    /// Testa se o scanner avisa quando um botão é apertado (não move o carro)
+    /// Mostra por 30 segundos os botões apertados no scanner (não move o carro)
     Buttons {
         /// Arquivo esfw0282.bin (sem isto, procura em ~/v39ii-firmware e no Epson Scan 2)
         #[arg(long)]

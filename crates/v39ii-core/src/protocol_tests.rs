@@ -638,27 +638,20 @@ fn gives_up_when_never_ready_or_in_an_unknown_state() {
 }
 
 #[test]
-fn idle_queries_return_changed_bytes_and_stop_when_not_ready() {
-    let script = vec![
-        Wire::Host(vec![0x1E, 0x65]),
-        Wire::Scanner(vec![0x01]),
-        Wire::Host(vec![0x1E, 0x9F]),
-        Wire::Scanner(vec![0x00]),
-        Wire::Host(vec![0x1E, 0x53]),
-        Wire::Scanner(vec![0x00; 42]),
-    ];
-    let mut scanner = protocol(script);
-    let replies = scanner.idle_replies().unwrap();
-    assert_eq!(replies.len(), 4);
-    assert_eq!(
-        (replies[1].query, &replies[1].data[..]),
-        ("1e 65", &[1][..])
-    );
-    assert!(scanner.transport.script.is_empty());
-
-    // Um estado desconhecido é mostrado, e nenhuma outra consulta sai.
-    scanner.transport.resting_state = 0x38;
-    let replies = scanner.idle_replies().unwrap();
-    assert_eq!(replies.len(), 1);
-    assert_eq!(replies[0].data, [0x38, 0x00]);
+fn reads_each_button_and_refuses_other_replies() {
+    let read = |reply: &[u8]| {
+        protocol(vec![
+            Wire::Host(vec![0x1E, 0x85]),
+            Wire::Scanner(reply.to_vec()),
+        ])
+        .pressed_button()
+    };
+    assert_eq!(read(&[0]).unwrap(), None);
+    assert_eq!(read(&[1]).unwrap(), Some(Button::Start));
+    assert_eq!(read(&[2]).unwrap(), Some(Button::Copy));
+    assert_eq!(read(&[3]).unwrap(), Some(Button::Email));
+    assert_eq!(read(&[4]).unwrap(), Some(Button::Pdf));
+    // 06 é o "ok" de um comando que espera parâmetros.
+    assert!(matches!(read(&[6]), Err(Error::UnexpectedReply { .. })));
+    assert!(matches!(read(&[]), Err(Error::UnexpectedReply { .. })));
 }
