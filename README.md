@@ -121,6 +121,8 @@ Para conferir a permissão, use `getfacl` no caminho que o `list` mostra. Seu us
 
 Quer saber como o driver nasceu, ou fazer o mesmo com outro scanner? Leia [Como se fez e como se faz](docs/como-foi-feito.md). O protocolo está em [docs/protocolo.md](docs/protocolo.md).
 
+**Está aprendendo Rust?** Comece pelo [guia do código](docs/guia-do-codigo.md): onde está o `main.rs`, o que faz cada pasta e cada arquivo, e exercícios que não precisam do scanner.
+
 ### Compilar e testar
 
 Exige Rust 1.93 ou mais novo. Os testes não precisam do scanner.
@@ -191,6 +193,8 @@ Faça isso antes de instalar o pacote: depois, o `uninstall-sane.sh` apaga a bib
 Não há endpoint de interrupção.
 
 ### Organização
+
+O [guia do código](docs/guia-do-codigo.md) explica cada arquivo. Em resumo:
 
 - `crates/v39ii-core`: acesso USB e erros, sem depender da linha de comando nem do SANE.
 - `crates/v39ii-cli`: o programa `v39ii-cli`.
