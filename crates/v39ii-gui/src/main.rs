@@ -9,6 +9,7 @@ mod job;
 mod ocr;
 mod output;
 mod pages;
+mod print;
 mod raster;
 mod scanner;
 mod settings;

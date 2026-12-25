@@ -50,6 +50,7 @@ pub struct Running {
 pub enum Delivery {
     Pdf,
     Email,
+    Print,
 }
 
 /// Como terminou uma digitalização sem erro.
