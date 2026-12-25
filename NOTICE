@@ -12,3 +12,6 @@ O firmware do scanner pertence à Epson. Ele não acompanha este projeto e não
 As fontes em crates/v39ii-gui/fonts têm licença própria:
 - Noto Sans: SIL Open Font License 1.1 (LICENCA-Noto.txt)
 - Ícones Lucide: ISC e MIT (LICENCA-Lucide.txt)
+
+As licenças das bibliotecas incluídas nos programas do pacote .deb estão em
+licencas-de-terceiros.txt (no código, em packaging/deb).
