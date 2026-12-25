@@ -635,6 +635,7 @@ Todos os testes reais foram feitos em **um único aparelho**, em um computador c
 
 | Assunto | Onde |
 |---|---|
+| O código, arquivo por arquivo, para quem aprende Rust | [guia-do-codigo.md](guia-do-codigo.md) |
 | Comandos, estados e contas | [protocolo.md](protocolo.md) |
 | Dados do USB e erros da ficha técnica | [hardware-e-protocolo.md](hardware-e-protocolo.md) |
 | Instalar o programa da Epson e gravar | [captura-usb.md](captura-usb.md) |
