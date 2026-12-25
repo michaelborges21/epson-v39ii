@@ -1,3 +1,5 @@
+[🇺🇸 English](how-it-was-made.md) · **🇧🇷 Português**
+
 # Como se fez e como se faz: um driver para um scanner de firmware fechado
 
 O Epson Perfection V39 II (GT-S660) não tinha driver livre que conhecêssemos. No Linux, ele depende do Epson Scan 2, e quem conversa com o scanner ali é um plugin de código fechado. Este documento conta como nasceu um driver próprio, em Rust, e como repetir o caminho com outro aparelho.
@@ -6,7 +8,7 @@ O Epson Perfection V39 II (GT-S660) não tinha driver livre que conhecêssemos. 
 - **[Parte 2: como se faz](#parte-2-como-se-faz).** Um guia para outro scanner.
 - **[O que está provado e o que não está](#o-que-está-provado-e-o-que-não-está).** Para quem quer confiar, ou desconfiar, com critério.
 
-Os valores exatos do protocolo ficam em [protocolo.md](protocolo.md). Para instalar e usar o driver, veja o [README](../README.md).
+Os valores exatos do protocolo ficam em [protocolo.md](protocolo.md). Para instalar e usar o driver, veja o [README](../README.pt-BR.md).
 
 > Este projeto é independente, sem vínculo com a Epson. O firmware do scanner é dela, não está neste repositório e não é reproduzido aqui.
 

@@ -1,3 +1,5 @@
+[🇺🇸 English](hardware-and-protocol.md) · **🇧🇷 Português**
+
 # Hardware e protocolo do V39 II
 
 Situação em 2026-12-23. O que já se sabe do protocolo do cabo está em [protocolo.md](protocolo.md). O código aberto do Epson Scan 2 identifica o modelo, mas quem conversa com o scanner é o plugin fechado `es2intif`.

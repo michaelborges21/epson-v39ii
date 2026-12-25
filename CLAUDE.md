@@ -74,6 +74,8 @@ Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
 
 ## Leia antes de mexer
 
+A documentação pública existe em inglês (página principal) e em português, com links entre as duas. **Ao mudar um documento, mude o par:** `README.md` e `README.pt-BR.md`; em `docs/`, `como-foi-feito.md` e `how-it-was-made.md`, `guia-do-codigo.md` e `code-guide.md`, `protocolo.md` e `protocol.md`, `hardware-e-protocolo.md` e `hardware-and-protocol.md`, `captura-usb.md` e `usb-capture.md`, `plano.md` e `plan.md`, `versoes/` e `releases/`. A janela e os comentários do código continuam em português.
+
 - Protocolo do cabo: `docs/protocolo.md`
 - USB, udev ou Epson Scan 2: `docs/hardware-e-protocolo.md`
 - Backend SANE, marcos ou arquitetura: `docs/plano.md`

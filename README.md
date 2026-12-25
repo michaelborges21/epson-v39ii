@@ -1,176 +1,178 @@
-# Epson V39 II no Linux
+**English** · [🇧🇷 Português](README.pt-BR.md)
 
-Driver livre, em Rust, para o scanner **Epson Perfection V39 II** (GT-S660, USB `04b8:013f`), com janela própria.
+# Epson V39 II on Linux
 
-*Free Linux driver for the Epson Perfection V39 II (GT-S660) scanner, written in Rust, with a desktop app and a SANE backend. The app and the docs are in Portuguese.*
+A free driver, written in Rust, for the **Epson Perfection V39 II** scanner (GT-S660, USB `04b8:013f`), with its own desktop app.
 
-![Janela do programa com uma prévia, o recorte e a lista de páginas](docs/imagens/janela.png)
+![The app window with a preview, the crop area and the page list](docs/imagens/janela.png)
 
-*A janela com o scanner simulado, que mostra uma imagem de teste.*
+*The app with the simulated scanner, which shows a test image.*
 
-- **Janela:** prévia, recorte, várias páginas, ajustes de imagem e texto pesquisável (OCR em português). Salva em PDF, PNG, JPEG e JPEG XL.
-- **Outros programas:** funciona no simple-scan (Digitalizador de Documentos) e no `scanimage`.
-- **Resolução:** cor e cinza, de 75 a 2400 dpi. A página inteira a 2400 dpi leva quase 7 minutos.
-- **Botões do scanner:** PDF, E-mail, Copiar e Iniciar, com a janela aberta.
+- **Desktop app:** preview, crop, multiple pages, image adjustments and searchable text (OCR in Portuguese). Saves to PDF, PNG, JPEG and JPEG XL.
+- **Other programs:** works with simple-scan (Document Scanner) and `scanimage`.
+- **Resolution:** color and grayscale, from 75 to 2400 dpi. A full page at 2400 dpi takes almost 7 minutes.
+- **Scanner buttons:** PDF, E-mail, Copy and Start, while the app is open.
 
-Testado em um V39 II real, no Ubuntu 26.04. Veja [o que está provado e o que ainda falta testar](docs/como-foi-feito.md#o-que-está-provado-e-o-que-não-está).
+Tested on a real V39 II, on Ubuntu 26.04. See [what is proven and what still needs testing](docs/how-it-was-made.md#what-is-proven-and-what-is-not).
 
-Projeto independente, sem vínculo com a Epson.
+**The app, its messages and the code comments are in Portuguese.** This documentation shows the original text with a translation next to it, so you can find it on the screen.
 
-## Instalar
+This is an independent project, not affiliated with Epson.
 
-Para **Ubuntu 26.04, x86_64**.
+## Install
 
-1. **[Baixe o arquivo `.deb` da versão mais recente](https://github.com/michaelborges21/epson-v39ii/releases/latest)**.
-2. Na pasta dele, rode:
+For **Ubuntu 26.04, x86_64**.
+
+1. **[Download the `.deb` file of the latest version](https://github.com/michaelborges21/epson-v39ii/releases/latest)**.
+2. In the folder where you saved it, run:
 
    ```bash
    sudo apt install ./epson-v39ii_*_amd64.deb
    ```
 
-3. Consiga o firmware, como explica a próxima seção.
-4. Reconecte o cabo do scanner e abra **Epson V39 II** nos aplicativos.
+3. Get the firmware, as the next section explains.
+4. Reconnect the scanner cable and open **Epson V39 II** from your applications.
 
-Já usou os scripts `install-*.sh`? [Desfaça-os](#desinstalar-o-que-veio-dos-scripts) **antes** de instalar o pacote. Sem isso, o menu continua abrindo a janela antiga.
+Have you used the `install-*.sh` scripts before? [Undo them](#uninstall-what-the-scripts-installed) **before** installing the package. Otherwise, the menu keeps opening the old app.
 
-Para remover: `sudo apt purge epson-v39ii`.
+To remove it: `sudo apt purge epson-v39ii`.
 
-### O firmware da Epson
+### The Epson firmware
 
-O scanner precisa do arquivo `esfw0282.bin`, que é da Epson e **não vem no pacote**. Ele faz parte do [Epson Scan 2 para Linux](https://support.epson.net/linux/en/epsonscan2.php). Com o Epson Scan 2 instalado, o driver o encontra sozinho.
+The scanner needs the file `esfw0282.bin`, which belongs to Epson and **is not in the package**. It is part of [Epson Scan 2 for Linux](https://support.epson.net/linux/en/epsonscan2.php). With Epson Scan 2 installed, the driver finds the file by itself.
 
-Para poder desinstalar o programa da Epson depois, guarde uma cópia antes:
+If you want to uninstall Epson's program later, keep a copy first:
 
 ```bash
 mkdir -p ~/v39ii-firmware
 cp /usr/share/epsonscan2/esfw0282.bin ~/v39ii-firmware/
 ```
 
-## Usar
+## Use
 
-### Pela janela
+### With the app
 
-1. Escolha um **perfil** ou ajuste os campos. O botão ao lado guarda os ajustes no perfil.
-2. **Prévia** (Ctrl+P) lê o vidro inteiro. Arraste sobre ela para desenhar o recorte, ou escolha um tamanho, como A4.
-3. **Digitalizar** (Ctrl+Enter) acrescenta uma página à fila. Arraste as páginas para mudar a ordem, gire ou exclua cada uma.
-4. **Salvar Documento** (Ctrl+S) grava direto em `~/Documentos/Digitalizações`. A seta ao lado tem **Salvar como…** e a troca de pasta.
+1. Choose a **perfil** (profile) or set the fields yourself. The button next to it stores the settings in the profile.
+2. **Prévia** (Preview, Ctrl+P) reads the whole glass. Drag over it to draw the crop area, or choose a size, such as A4.
+3. **Digitalizar** (Scan, Ctrl+Enter) adds a page to the queue. Drag the pages to reorder them, and rotate or delete each one.
+4. **Salvar Documento** (Save Document, Ctrl+S) writes straight to `~/Documentos/Digitalizações`. The arrow next to it has **Salvar como…** (Save as…) and the option to change the folder.
 
-Os formatos são PDF, PNG, JPEG e JPEG XL (só sem perdas). Os ajustes de imagem (brilho, contraste, gama, alinhamento e limpeza do fundo) valem para todas as páginas e não mexem no que já foi lido. A cor e a resolução ficam presas à página quando ela é digitalizada.
+The formats are PDF, PNG, JPEG and JPEG XL (lossless only). The image adjustments (brightness, contrast, gamma, straightening and background cleanup) apply to all pages and do not touch what has already been read. Color and resolution are fixed for each page when it is scanned.
 
-O texto pesquisável no PDF (OCR) usa o Tesseract. O pacote `.deb` já o traz; se ele faltar, a janela mostra como instalar.
+Searchable text in the PDF (OCR) uses Tesseract. The `.deb` package already brings it in; if it is missing, the app shows how to install it.
 
-**Botões do scanner**, com a janela aberta (também minimizada), da esquerda para a direita:
+**Scanner buttons**, while the app is open (minimized counts too), from left to right:
 
-- **PDF:** digitaliza com os ajustes da tela e salva um PDF só com essa página na pasta de destino.
-- **E-mail:** faz o mesmo e abre uma mensagem com o PDF anexado. Alguns programas e o e-mail no navegador ignoram o anexo; nesse caso, arraste o arquivo da pasta.
-- **Copiar:** imprime a página na impressora padrão do sistema, sem deixar arquivo. Só reduz o que não cabe na folha. Sem impressora instalada, avisa e não digitaliza.
-- **Iniciar:** faz o mesmo que **Digitalizar**.
+- **PDF:** scans with the settings on the screen and saves a PDF with just that page in the destination folder.
+- **E-mail:** does the same and opens a message with the PDF attached. Some programs, and webmail, ignore the attachment; in that case, drag the file from the folder.
+- **Copy:** prints the page on the system's default printer, without leaving a file behind. It only shrinks what does not fit on the sheet. With no printer installed, it warns you and does not scan.
+- **Start:** does the same as **Digitalizar**.
 
-Ao abrir a janela com o scanner recém-ligado, espere uns 10 segundos: os botões só respondem depois do firmware. Se eles pararem de responder, reconecte o cabo.
+If you open the app right after turning the scanner on, wait about 10 seconds: the buttons only respond once the firmware is loaded. If they stop responding, reconnect the cable.
 
-Ctrl com a roda do mouse aproxima a imagem. Ctrl + e Ctrl − mudam o tamanho da interface.
+Ctrl with the mouse wheel zooms the image. Ctrl + and Ctrl − change the size of the interface.
 
-Ao cancelar ou fechar no meio, a janela espera o scanner terminar a página, para o carro voltar à origem.
+If you cancel or close halfway, the app waits for the scanner to finish the page, so the carriage can return to its starting position.
 
-### Em outros programas
+### In other programs
 
 ```bash
 scanimage -L
 ```
 
-A lista deve mostrar `Epson Perfection V39 II`. Para digitalizar, use o simple-scan ou, trocando o nome pelo que apareceu na lista:
+The list should show `Epson Perfection V39 II`. To scan, use simple-scan or run this, replacing the name with the one from your list:
 
 ```bash
-scanimage -d v39ii:usb:001:015 --mode Color --resolution 300 --format=png -o digitalizacao.png
+scanimage -d v39ii:usb:001:015 --mode Color --resolution 300 --format=png -o scan.png
 ```
 
-Ao cancelar, o scanner termina a página antes de aceitar outra.
+If you cancel, the scanner finishes the page before accepting another one.
 
-### Pela linha de comando
+### From the command line
 
-Feche o Epson Scan 2 e o simple-scan, ponha a folha no vidro e rode, sem `sudo`:
+Close Epson Scan 2 and simple-scan, put the sheet on the glass and run, without `sudo`:
 
 ```bash
-v39ii-cli scan                          # página inteira, cor, 300 dpi
-v39ii-cli scan --mode gray --dpi 150 -o folha.png
-v39ii-cli scan --height 15              # só uma faixa de 15 mm
-v39ii-cli list                          # mostra os scanners conectados
-v39ii-cli descriptors                   # abre o scanner e mostra os endpoints
+v39ii-cli scan                          # full page, color, 300 dpi
+v39ii-cli scan --mode gray --dpi 150 -o sheet.png
+v39ii-cli scan --height 15              # only a 15 mm strip
+v39ii-cli list                          # shows the connected scanners
+v39ii-cli descriptors                   # opens the scanner and shows its endpoints
 ```
 
-Com `-v`, ele mostra o passo a passo. O firmware é enviado sozinho quando falta; para usar um arquivo em outra pasta, passe `--firmware caminho`. Com `--readings pasta`, o `scan` guarda os dados crus da calibração, para diagnóstico.
+With `-v`, it shows each step. The firmware is sent automatically when it is missing; to use a file from another folder, pass `--firmware path`. With `--readings folder`, `scan` stores the raw calibration data for diagnosis.
 
-O Ctrl+C descarta a imagem, mas o scanner termina a página. Um segundo Ctrl+C sai na hora e exige reconectar o cabo.
+Ctrl+C discards the image, but the scanner finishes the page. A second Ctrl+C exits right away, and you then have to reconnect the cable.
 
-## Problemas comuns
+## Common problems
 
-| Mensagem | O que fazer |
+| Message | What to do |
 |---|---|
-| `nenhum Epson V39 II (04b8:013f) encontrado` | Confira o cabo e veja se `lsusb` mostra `04b8:013f`. |
-| `sem permissão para abrir ...` | Reconecte o cabo. Se continuar, instale o pacote ou rode `./packaging/install-udev.sh`. Por SSH, entre no grupo `scanner`. |
-| `o scanner está em uso por outro programa` | Feche o Epson Scan 2, o simple-scan ou outro programa de digitalização. |
-| `scanimage -L` não mostra o V39 II | Rode `SANE_DEBUG_DLL=3 scanimage -L 2>&1 \| grep v39ii` e veja se a biblioteca foi carregada. |
-| `Error during device I/O` ao digitalizar | Rode com `SANE_DEBUG_V39II=1` para ver a causa. Se não for falta do firmware, reconecte o cabo. |
-| `resposta inesperada` ou `tempo esgotado` | Tire o cabo USB, espere 10 segundos e reconecte. A mensagem diz em que comando parou. |
+| `nenhum Epson V39 II (04b8:013f) encontrado` (no Epson V39 II found) | Check the cable and see whether `lsusb` shows `04b8:013f`. |
+| `sem permissão para abrir ...` (no permission to open ...) | Reconnect the cable. If it persists, install the package or run `./packaging/install-udev.sh`. Over SSH, join the `scanner` group. |
+| `o scanner está em uso por outro programa` (the scanner is in use by another program) | Close Epson Scan 2, simple-scan or any other scanning program. |
+| `scanimage -L` does not show the V39 II | Run `SANE_DEBUG_DLL=3 scanimage -L 2>&1 \| grep v39ii` and see whether the library was loaded. |
+| `Error during device I/O` while scanning | Run with `SANE_DEBUG_V39II=1` to see the cause. If it is not missing firmware, reconnect the cable. |
+| `resposta inesperada` (unexpected response) or `tempo esgotado` (timed out) | Unplug the USB cable, wait 10 seconds and reconnect it. The message says which command it stopped at. |
 
-O SANE só repassa um código de erro. Para ver a mensagem completa do driver, use `SANE_DEBUG_V39II=1` (até `4` para mais detalhes).
+SANE only passes along an error code. To see the driver's full message, use `SANE_DEBUG_V39II=1` (up to `4` for more detail).
 
-Para conferir a permissão, use `getfacl` no caminho que o `list` mostra. Seu usuário deve aparecer com `rw-`.
+To check the permission, run `getfacl` on the path that `list` shows. Your user should appear with `rw-`.
 
-## Para quem desenvolve
+## For developers
 
-Quer saber como o driver nasceu, ou fazer o mesmo com outro scanner? Leia [Como se fez e como se faz](docs/como-foi-feito.md). O protocolo está em [docs/protocolo.md](docs/protocolo.md).
+Want to know how the driver came to be, or do the same for another scanner? Read [How it was made and how to make one](docs/how-it-was-made.md). The protocol is in [docs/protocol.md](docs/protocol.md).
 
-**Está aprendendo Rust?** Comece pelo [guia do código](docs/guia-do-codigo.md): onde está o `main.rs`, o que faz cada pasta e cada arquivo, e exercícios que não precisam do scanner.
+**Learning Rust?** Start with the [code guide](docs/code-guide.md): where `main.rs` is, what each folder and file does, and exercises that do not need the scanner.
 
-### Compilar e testar
+### Build and test
 
-Exige Rust 1.93 ou mais novo. Os testes não precisam do scanner.
+Requires Rust 1.93 or newer. The tests do not need the scanner.
 
 ```bash
 cargo build --release
 cargo test
-V39II_SIMULATE=1 ./target/release/v39ii-gui     # janela, sem o scanner
+V39II_SIMULATE=1 ./target/release/v39ii-gui     # the app, without the scanner
 ```
 
-Na janela com o scanner simulado, F1 a F4 fazem o papel dos quatro botões.
+In the app with the simulated scanner, F1 to F4 stand in for the four buttons.
 
-O scanner simulado também aparece nos outros programas, com o backend SANE instalado:
+The simulated scanner also shows up in other programs, once the SANE backend is installed:
 
 ```bash
-V39II_SIMULATE=1 scanimage -d v39ii:simulated --format=png -o teste.png
+V39II_SIMULATE=1 scanimage -d v39ii:simulated --format=png -o test.png
 V39II_SIMULATE=1 simple-scan
 ```
 
-A imagem tem barras coloridas em cima, um degradê embaixo e um quadrado preto no canto superior esquerdo.
+The image has color bars at the top, a gradient at the bottom and a black square in the top left corner.
 
-### Instalar sem o pacote
+### Install without the package
 
-Para desenvolver, os scripts instalam direto do código compilado. Não os use junto com o pacote: os dois gravam o backend SANE no mesmo lugar.
+For development, the scripts install straight from the compiled code. Do not use them together with the package: both write the SANE backend to the same place.
 
 ```bash
 sudo apt install cargo acl sane-utils
 cargo build --release
 ./packaging/install-udev.sh
 ./packaging/install-sane.sh
-./packaging/install-gui.sh       # não pede sudo; põe a janela nos aplicativos
+./packaging/install-gui.sh       # no sudo needed; adds the app to your applications
 ```
 
-Os outros scripts pedem `sudo` só para copiar arquivos e recarregar a regra udev. A regra libera o scanner para quem está com a sessão aberta no computador e para o grupo `scanner`.
+The other scripts ask for `sudo` only to copy files and reload the udev rule. The rule grants access to the scanner to whoever is logged in at the computer and to the `scanner` group.
 
-### Gerar o pacote
+### Build the package
 
 ```bash
 sudo apt install cargo dpkg-dev
 cargo install cargo-deb --locked
-./packaging/build-deb.sh         # o arquivo sai em target/debian
+./packaging/build-deb.sh         # the file goes to target/debian
 ```
 
-A receita fica em `crates/v39ii-gui/Cargo.toml`, em `[package.metadata.deb]`. A versão vem do `Cargo.toml` da raiz.
+The recipe is in `crates/v39ii-gui/Cargo.toml`, under `[package.metadata.deb]`. The version comes from the root `Cargo.toml`.
 
-### Desinstalar o que veio dos scripts
+### Uninstall what the scripts installed
 
-Na pasta do repositório:
+In the repository folder:
 
 ```bash
 ./packaging/uninstall-gui.sh
@@ -178,33 +180,33 @@ Na pasta do repositório:
 sudo rm -f /etc/udev/rules.d/65-epson-v39ii.rules
 ```
 
-Faça isso antes de instalar o pacote: depois, o `uninstall-sane.sh` apaga a biblioteca dele.
+Do this before installing the package: afterwards, `uninstall-sane.sh` deletes the package's library.
 
-### Descritores esperados
+### Expected descriptors
 
-| Campo | Valor |
+| Field | Value |
 |---|---|
-| ID USB | `04b8:013f` |
-| Classe | `ff/ff/ff` |
+| USB ID | `04b8:013f` |
+| Class | `ff/ff/ff` |
 | Interface | 0, alternate setting 0 |
 | Bulk IN | `0x81`, 512 bytes |
 | Bulk OUT | `0x02`, 512 bytes |
 
-Não há endpoint de interrupção.
+There is no interrupt endpoint.
 
-### Organização
+### Layout
 
-O [guia do código](docs/guia-do-codigo.md) explica cada arquivo. Em resumo:
+The [code guide](docs/code-guide.md) explains every file. In short:
 
-- `crates/v39ii-core`: acesso USB e erros, sem depender da linha de comando nem do SANE.
-- `crates/v39ii-cli`: o programa `v39ii-cli`.
-- `crates/v39ii-gui`: a janela de digitalização.
-- `crates/sane-v39ii`: a biblioteca `libsane-v39ii.so.1`, que o SANE carrega.
-- `packaging`: a regra udev, o registro no SANE, os scripts de instalação e o do pacote `.deb`.
+- `crates/v39ii-core`: USB access and errors, independent of the command line and of SANE.
+- `crates/v39ii-cli`: the `v39ii-cli` program.
+- `crates/v39ii-gui`: the scanning app.
+- `crates/sane-v39ii`: the `libsane-v39ii.so.1` library, which SANE loads.
+- `packaging`: the udev rule, the SANE registration, the install scripts and the one that builds the `.deb` package.
 
-#### Bindings do SANE
+#### SANE bindings
 
-`crates/sane-v39ii/src/sys.rs` descreve em Rust os tipos do `sane.h`. Ele foi gerado do `sane.h` 1.4.0 e só precisa ser refeito se esse arquivo mudar:
+`crates/sane-v39ii/src/sys.rs` describes the types of `sane.h` in Rust. It was generated from `sane.h` 1.4.0 and only needs to be regenerated if that file changes:
 
 ```bash
 bindgen /usr/include/sane/sane.h --allowlist-type 'SANE_.*' --allowlist-var 'SANE_.*' \
@@ -214,12 +216,12 @@ bindgen /usr/include/sane/sane.h --allowlist-type 'SANE_.*' --allowlist-var 'SAN
     -o crates/sane-v39ii/src/sys.rs
 ```
 
-O firmware e as capturas USB não entram no repositório: o firmware é da Epson, e as capturas podem conter o número de série.
+The firmware and the USB captures are not in the repository: the firmware belongs to Epson, and the captures may contain the serial number.
 
-## Licença
+## License
 
-Copyright 2026 Michael Borges. Distribuído sob a [Apache License 2.0](LICENSE).
+Copyright 2026 Michael Borges. Distributed under the [Apache License 2.0](LICENSE).
 
-Este não é um produto oficial da Seiko Epson Corporation, nem é afiliado a ela ou endossado por ela. "Epson" e "Epson Perfection" são marcas dela, citadas só para identificar o scanner compatível.
+This is not an official product of Seiko Epson Corporation, nor is it affiliated with or endorsed by it. "Epson" and "Epson Perfection" are its trademarks, mentioned only to identify the compatible scanner.
 
-As fontes em `crates/v39ii-gui/fonts` têm licenças próprias, guardadas na mesma pasta. O arquivo [NOTICE](NOTICE) reúne esses avisos.
+The fonts in `crates/v39ii-gui/fonts` have their own licenses, kept in the same folder. The [NOTICE](NOTICE) file gathers these notices.

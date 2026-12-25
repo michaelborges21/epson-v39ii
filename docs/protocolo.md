@@ -1,3 +1,5 @@
+[🇺🇸 English](protocol.md) · **🇧🇷 Português**
+
 # Protocolo do cabo
 
 Lido na gravação do Epson Scan 2 6.7.80.0 com um V39 II real, em 2026-12-23. Os roteiros completos de 300 dpi, em cinza e em cor, e os de 600, 1200 e 2400 dpi estão em `crates/v39ii-core/recipes`, com o horário de cada comando.

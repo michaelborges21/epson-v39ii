@@ -1,3 +1,5 @@
+[🇺🇸 English](usb-capture.md) · **🇧🇷 Português**
+
 # Instalar o Epson Scan 2 e capturar o USB
 
 Preparação do marco 3. Em 2026-12-23, o Epson Scan 2 6.7.80.0 com o plugin 1.0.0.6 instalou e digitalizou no Ubuntu 26.04.1 com o scanner real, e a primeira captura foi feita. **Mantenha-o instalado** até o nosso driver digitalizar.
