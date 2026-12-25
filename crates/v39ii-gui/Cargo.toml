@@ -39,8 +39,9 @@ Driver no espaço do usuário para o Epson Perfection V39 II (GT-S660).
 Traz a janela de digitalização, o programa de terminal v39ii-cli e o
 backend SANE, usado pelo simple-scan e pelo scanimage.
 
-O firmware esfw0282.bin é da Epson e não acompanha o pacote. Copie-o para a
-pasta v39ii-firmware, na sua pasta pessoal.
+O firmware esfw0282.bin é da Epson e não acompanha o pacote. Baixe o Epson
+Scan 2 para Linux no site da Epson e, sem instalá-lo, rode:
+v39ii-cli install-firmware
 
 Projeto independente, sem vínculo com a Epson."""
 # A janela carrega as bibliotecas gráficas só ao abrir, e o $auto não as vê.

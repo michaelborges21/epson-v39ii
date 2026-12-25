@@ -160,7 +160,7 @@ With the simulated scanner, steps 4 to 11 are replaced by [`simulated.rs`](../cr
 | [`device.rs`](../crates/v39ii-core/src/device.rs) | Finds the scanner on USB, opens it and offers the main operations | `find_scanners`, `Scanner` |
 | [`layout.rs`](../crates/v39ii-core/src/layout.rs) | Reads the device's USB description and checks that it is the expected one | `Layout`, `bulk_pair` |
 | [`transport.rs`](../crates/v39ii-core/src/transport.rs) | Sends and receives bytes. It is the part that the tests replace with an emulated scanner | `trait Transport` |
-| [`firmware.rs`](../crates/v39ii-core/src/firmware.rs) | Finds Epson's file on disk and checks that it is the right one, before anything is sent | `Firmware::load` |
+| [`firmware.rs`](../crates/v39ii-core/src/firmware.rs) | Finds Epson's file on disk, or takes it out of the downloaded package, and checks that it is the right one, before anything is sent | `Firmware::load` |
 | [`recipe.rs`](../crates/v39ii-core/src/recipe.rs) | Turns the text of a recipe into a list of steps | `parse`, `Step` |
 | [`plan.rs`](../crates/v39ii-core/src/plan.rs) | Chooses the recipe and converts millimeters into motor steps and lines | `ScanPlan`, `Source` |
 | [`protocol.rs`](../crates/v39ii-core/src/protocol.rs) | Conducts the conversation: sends, checks the response and stops at the first error | `Protocol`, `Event`, `Button` |

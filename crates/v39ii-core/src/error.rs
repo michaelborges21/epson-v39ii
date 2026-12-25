@@ -61,6 +61,37 @@ pub enum Error {
         path: PathBuf,
     },
 
+    /// Não há pacote da Epson em `~/Downloads` nem Epson Scan 2 instalado.
+    #[error("pacote do Epson Scan 2 não encontrado em ~/Downloads")]
+    PackageNotFound,
+
+    /// O pacote não pôde ser aberto.
+    #[error("não foi possível abrir {}", path.display())]
+    PackageUnreadable {
+        /// Pacote pedido.
+        path: PathBuf,
+        /// Causa original.
+        #[source]
+        source: std::io::Error,
+    },
+
+    /// O pacote abriu, mas não traz o firmware.
+    #[error("{} não contém o esfw0282.bin", path.display())]
+    FirmwareNotInPackage {
+        /// Pacote examinado.
+        path: PathBuf,
+    },
+
+    /// A cópia do firmware não pôde ser gravada.
+    #[error("não foi possível gravar {}", path.display())]
+    FirmwareNotSaved {
+        /// Destino da cópia.
+        path: PathBuf,
+        /// Causa original.
+        #[source]
+        source: std::io::Error,
+    },
+
     /// O roteiro embutido no driver tem uma linha que ele não entende.
     #[error("linha {line} do roteiro inválida")]
     Recipe {
@@ -146,9 +177,16 @@ impl Error {
                 "digitalize uma área menor ou use uma resolução mais baixa; \
                  o scanner termina a página antes de aceitar outra",
             ),
-            Self::FirmwareNotFound => {
-                Some("copie-o para ~/v39ii-firmware; no v39ii-cli, --firmware aceita outro caminho")
-            }
+            Self::FirmwareNotFound => Some(
+                "baixe o Epson Scan 2 para Linux no site da Epson e rode `v39ii-cli install-firmware`; não precisa instalá-lo",
+            ),
+            Self::PackageNotFound | Self::FirmwareNotInPackage { .. } => Some(
+                "baixe o Epson Scan 2 para Linux (deb 64bit) no site da Epson; se ele estiver em \
+                 outra pasta, rode `v39ii-cli install-firmware caminho-do-arquivo`",
+            ),
+            Self::PackageUnreadable { .. } => Some(
+                "a causa está na mensagem acima; se o arquivo estiver incompleto, baixe de novo",
+            ),
             Self::FirmwareMismatch { .. } => {
                 Some("use o esfw0282.bin do Epson Scan 2 6.7.80.0, sem alterações")
             }
@@ -161,7 +199,10 @@ impl Error {
                 "o driver parou de enviar comandos. Tire o cabo USB, espere 10 segundos e \
                  reconecte antes de tentar de novo",
             ),
-            Self::FirmwareUnreadable { .. } | Self::Recipe { .. } | Self::Usb { .. } => None,
+            Self::FirmwareUnreadable { .. }
+            | Self::FirmwareNotSaved { .. }
+            | Self::Recipe { .. }
+            | Self::Usb { .. } => None,
         }
     }
 
