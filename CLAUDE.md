@@ -16,7 +16,7 @@ Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (
 | 2. Esqueleto SANE com modo simulado | Pronto (PR 3): o scanner real aparece no `scanimage -L` e no simple-scan |
 | 3. Firmware e protocolo | `firmware` e `scan` (faixa de 15 mm, cinza, 300 dpi) funcionaram no scanner real, com folha em branco (PR 4, na `main`). Falta o `firmware` cinco vezes seguidas |
 | 4. Primeira varredura | Aprovado em 2026-12-23. Página inteira em cor a 300 dpi funcionou no scanner real, pela linha de comando e pelo simple-scan (PR 5). Cancelar no meio e digitalizar de novo também. Cinza pelo SANE, alinhamento das cores e 600 dpi em cor (faixa de 15 mm) conferidos em PNG (PR 6). 1200 e 2400 dpi em cor e o cinza a 600 e 1200 funcionaram em faixas de 5 e 10 mm (PR 6). A página inteira em cor também funcionou a 600, 1200 e 2400 dpi, e o dono aprovou as imagens a olho em 2026-12-24. Faltam testar no scanner o Ctrl+C novo da linha de comando e o cinza a 2400 dpi, convertido da cor. O Epson Scan 2 recusou 4800 dpi, então falta gravação |
-| 5. Interface gráfica | Pedida em 2026-12-23. Janela em `crates/v39ii-gui`, em Iced (PR 7, na `main`). Em 2026-12-24 o dono recusou a primeira versão em Iced: quer a janela **igual ao desenho dele** (JPEG e GIF), nos campos e no visual. Ela foi refeita assim, com várias páginas, PDF, PNG, JPEG, JPEG XL, P&B, ajustes, perfis e OCR, e o dono a aprovou em 2026-12-24. Faltam testar páginas salvas em 1200 e 2400 dpi com ajustes de imagem. Fora por enquanto: JPEG XL com perdas (depende da licença), gama e compressão do PNG |
+| 5. Interface gráfica | Pedida em 2026-12-23. Janela em `crates/v39ii-gui`, em Iced (PR 7, na `main`). Em 2026-12-24 o dono recusou a primeira versão em Iced: quer a janela **igual ao desenho dele** (JPEG e GIF), nos campos e no visual. Ela foi refeita assim, com várias páginas, PDF, PNG, JPEG, JPEG XL, P&B, ajustes, perfis e OCR, e o dono a aprovou em 2026-12-24. Faltam testar páginas salvas em 1200 e 2400 dpi com ajustes de imagem. Fora por enquanto: JPEG XL com perdas (os codificadores em Rust são GPL ou AGPL), gama e compressão do PNG |
 | 6. Botões frontais | Pedidos em 2026-12-24. Os 4 respondem a `1E 85` no scanner real (2026-12-25). Funcionam com a janela aberta: PDF, E-mail e Iniciar. **Copiar só avisa**: o dono não tem impressora e deixou a impressão para depois. O dono testou os quatro na janela, com o scanner real, em 2026-12-25, inclusive o anexo no e-mail (PR 8) |
 
 O objetivo é um driver próprio que digitaliza, sem o programa da Epson no dia a dia. **Caminho A**, escolhido pelo dono em 2026-12-23: instalar o Epson Scan 2 só para gravar o USB, guardar o firmware e desinstalá-lo quando o nosso driver digitalizar. Não peça para desinstalar antes: ainda faltam capturas.
@@ -25,8 +25,7 @@ Esta tabela envelhece: confira `git log origin/main` e os pull requests abertos,
 
 ## Decisões em aberto (pergunte, não presuma)
 
-1. **Driver do V39 antigo** ([makkara/epson-v39](https://github.com/makkara/epson-v39), GPL-2+): em 2026-12-25 o dono autorizou ler a documentação dele para achar o comando dos botões. Para outros usos, pergunte. Parte dela veio da análise de binários da Epson. Trate tudo como hipótese a confirmar no V39 II e não copie código: a licença deste repositório ainda não foi decidida.
-2. **Licença deste repositório:** ainda não escolhida.
+1. **Driver do V39 antigo** ([makkara/epson-v39](https://github.com/makkara/epson-v39), GPL-2+): em 2026-12-25 o dono autorizou ler a documentação dele para achar o comando dos botões. Para outros usos, pergunte. Parte dela veio da análise de binários da Epson. Trate tudo como hipótese a confirmar no V39 II e não copie código: a GPL dele não combina com a licença deste repositório.
 
 ## Comandos
 
@@ -67,6 +66,7 @@ Os testes do Cargo não precisam do scanner. Exige Rust 1.93 ou mais novo.
 - **Erro no meio da conversa:** pare de enviar e peça para reconectar o cabo. Ao cancelar, o driver lê o resto da imagem e descarta, como o Epson Scan 2 fez na gravação.
 - **Não envie ESC/I direto ao scanner.** Esses comandos circulam entre o Epson Scan 2 e o plugin dele, não no cabo.
 - **Nunca versione** firmware (`*.bin`), capturas (`*.pcap`, `*.pcapng`) nem o número de série do scanner. O número de série também não pode aparecer em saídas, logs ou `Debug`.
+- **Licença:** Apache 2.0, escolhida pelo dono em 2026-12-25. Não copie código GPL ou AGPL nem acrescente dependência que só exista nessas licenças.
 - Sem módulo de kernel: tudo roda no espaço do usuário.
 - USB com `nusb` em chamadas bloqueantes. Erros com `thiserror` no núcleo e `anyhow` na CLI. Logs com `tracing`.
 - Nas funções exportadas ao SANE: valide ponteiros nulos e não deixe um `panic` atravessar o `extern "C"`.

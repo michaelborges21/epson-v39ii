@@ -7,6 +7,9 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.93"
 publish = false
+authors = ["Michael Borges"]
+license = "Apache-2.0"
+repository = "https://github.com/michaelborges21/epson-v39ii"
 
 [workspace.dependencies]
 anyhow = "1"

@@ -1,0 +1,14 @@
+epson-v39ii
+Copyright 2026 Michael Borges
+
+Projeto independente. Não é um produto oficial da Seiko Epson Corporation,
+nem é afiliado a ela ou endossado por ela. "Epson" e "Epson Perfection" são
+marcas da Seiko Epson Corporation, citadas só para identificar o scanner
+compatível.
+
+O firmware do scanner pertence à Epson. Ele não acompanha este projeto e não
+é coberto por esta licença.
+
+As fontes em crates/v39ii-gui/fonts têm licença própria:
+- Noto Sans: SIL Open Font License 1.1 (LICENCA-Noto.txt)
+- Ícones Lucide: ISC e MIT (LICENCA-Lucide.txt)
