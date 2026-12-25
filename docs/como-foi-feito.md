@@ -10,7 +10,7 @@ Os valores exatos do protocolo ficam em [protocolo.md](protocolo.md). Para insta
 
 > Este projeto é independente, sem vínculo com a Epson. O firmware do scanner é dela, não está neste repositório e não é reproduzido aqui.
 
-**Quem fez.** Michael Borges definiu o objetivo, tomou as decisões, operou o scanner e aprovou cada etapa. O código, a análise das gravações e os documentos foram escritos pelo Claude, a IA da Anthropic. O "nós" do texto são os dois.
+**Quem fez.** Michael Borges é o desenvolvedor Rust e o arquiteto do projeto: definiu o objetivo, tomou as decisões técnicas, operou e testou o scanner e aprovou cada etapa. O Claude, a IA da Anthropic, foi o copiloto de código: o código, a análise das gravações e os documentos foram feitos com a ajuda dele, e o histórico do Git registra os commits de cada um. O "nós" do texto são os dois.
 
 ---
 
