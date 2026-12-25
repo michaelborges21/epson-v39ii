@@ -4,6 +4,8 @@ Driver em Rust, no espaço do usuário, para o scanner Epson Perfection V39 II (
 
 Projeto independente, sem vínculo com a Epson.
 
+Quer saber como ele nasceu, ou fazer o mesmo com outro scanner? Leia [Como se fez e como se faz](docs/como-foi-feito.md).
+
 **Estado:** marco 4, em teste. O driver digitaliza em cor e em cinza, de 75 a 2400 dpi, pela linha de comando, pelo `scanimage` e pelo simple-scan (Digitalizador de Documentos). No scanner real, a página inteira em cor a 300 dpi já saiu pela linha de comando e pelo simple-scan. De 600 a 2400 dpi, faixas de 5 a 15 mm também saíram certas, e a página inteira em cor terminou sem erro. A de 2400 dpi leva quase 7 minutos.
 
 ## Instalar
