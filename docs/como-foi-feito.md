@@ -605,6 +605,7 @@ Situação em 24 de dezembro de 2026.
 - Cancelar no meio pelo simple-scan e digitalizar de novo.
 - Volta do carro depois de tirar o cabo, observada uma vez.
 - Digitalizar pela janela.
+- O pacote `.deb` da versão 0.1.0: instalado no Ubuntu 26.04 e usado para digitalizar.
 - Os quatro botões. PDF, E-mail e Iniciar funcionaram na janela. No Copiar, foi testado o aviso que existia antes da impressão.
 
 **Passou só no emulado, no simulado ou em ambiente virtual:**
@@ -613,7 +614,6 @@ Situação em 24 de dezembro de 2026.
 - O novo Ctrl+C da linha de comando.
 - Página de 1200 e 2400 dpi com ajustes de imagem e OCR, na janela.
 - Impressão pelo botão Copiar, testada em impressora virtual, nunca em papel.
-- O pacote `.deb`, instalado em um contêiner com Ubuntu 26.04.
 
 **Implementado, sem teste registrado no scanner:**
 
